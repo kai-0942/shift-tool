@@ -317,12 +317,12 @@
 <div class="bar panel" id="settings">
   <div>
     <table class="types">
-      <thead><tr><th>区分名</th><th>表示</th><th>時間</th><th>必要人数</th><th>土</th><th>日</th><th>休憩(分)</th><th>色</th><th>出勤</th><th></th></tr></thead>
+      <thead><tr><th>区分名</th><th>表示</th><th>時間</th><th>必要人数</th><th>月</th><th>火</th><th>水</th><th>木</th><th>金</th><th>土</th><th>日</th><th>祝日</th><th>休憩(分)</th><th>色</th><th>出勤</th><th></th></tr></thead>
       <tbody id="typeRows"></tbody>
     </table>
     <div style="margin-top:8px; display:flex; gap:8px; align-items:center;">
       <button id="addType">区分を追加</button>
-      <span class="hint">必要人数は1日あたり。土・日は空欄なら平日と同じ人数です。0にすると自動作成・不足チェックの対象外になります。「出勤」のチェックを外すと休み扱いです。</span>
+      <span class="hint">必要人数は1日あたり。曜日・祝日欄は空欄なら基本の人数です。祝日欄は曜日欄より優先されます。0にすると自動作成・不足チェックの対象外になります。「出勤」のチェックを外すと休み扱いです。</span>
       <span class="spacer"></span>
       <span id="passwordState" class="hint"></span>
       <input id="newPassword" type="password" placeholder="新しいパスワード" autocomplete="new-password" style="width:150px">
@@ -413,6 +413,69 @@ function monthData() {
   if (!state.months[k]) state.months[k] = { cells: {}, memo: "" };
   return state.months[k];
 }
+
+// ---- 日本の祝日（振替休日・国民の休日込み） ----
+const holidayCache = {};
+function holidaysOfYear(year) {
+  if (holidayCache[year]) return holidayCache[year];
+  const map = {};
+  const key = (m, d) => m + "-" + d;
+  const add = (m, d, name) => { map[key(m, d)] = name; };
+  const nthMonday = (m, n) => {
+    const first = new Date(year, m - 1, 1).getDay();
+    return 1 + ((8 - first) % 7) + (n - 1) * 7;
+  };
+  add(1, 1, "元日");
+  add(1, nthMonday(1, 2), "成人の日");
+  add(2, 11, "建国記念の日");
+  add(2, 23, "天皇誕生日");
+  const spring = Math.floor(20.8431 + 0.242194 * (year - 1980) - Math.floor((year - 1980) / 4));
+  add(3, spring, "春分の日");
+  add(4, 29, "昭和の日");
+  add(5, 3, "憲法記念日");
+  add(5, 4, "みどりの日");
+  add(5, 5, "こどもの日");
+  add(7, nthMonday(7, 3), "海の日");
+  add(8, 11, "山の日");
+  add(9, nthMonday(9, 3), "敬老の日");
+  const autumn = Math.floor(23.2488 + 0.242194 * (year - 1980) - Math.floor((year - 1980) / 4));
+  add(9, autumn, "秋分の日");
+  add(10, nthMonday(10, 2), "スポーツの日");
+  add(11, 3, "文化の日");
+  add(11, 23, "勤労感謝の日");
+  // 国民の休日: 祝日に挟まれた平日
+  for (let m = 1; m <= 12; m++) {
+    const dim = new Date(year, m, 0).getDate();
+    for (let d = 1; d <= dim; d++) {
+      if (map[key(m, d)]) continue;
+      const prev = new Date(year, m - 1, d - 1), next = new Date(year, m - 1, d + 1);
+      const pk = (prev.getMonth() + 1) + "-" + prev.getDate();
+      const nk = (next.getMonth() + 1) + "-" + next.getDate();
+      if (prev.getFullYear() === year && next.getFullYear() === year && map[pk] && map[nk] &&
+          new Date(year, m - 1, d).getDay() !== 0) {
+        map[key(m, d)] = "国民の休日";
+      }
+    }
+  }
+  // 振替休日: 日曜の祝日は次の祝日でない日へ
+  const base = Object.keys(map);
+  for (const k of base) {
+    const [m, d] = k.split("-").map(Number);
+    if (new Date(year, m - 1, d).getDay() !== 0) continue;
+    let date = new Date(year, m - 1, d + 1);
+    while (date.getFullYear() === year && map[(date.getMonth() + 1) + "-" + date.getDate()]) {
+      date.setDate(date.getDate() + 1);
+    }
+    if (date.getFullYear() === year) map[(date.getMonth() + 1) + "-" + date.getDate()] = "振替休日";
+  }
+  holidayCache[year] = map;
+  return map;
+}
+function holidayName(day) {
+  const map = holidaysOfYear(view.getFullYear());
+  return map[(view.getMonth() + 1) + "-" + day] || "";
+}
+
 const typeById = (id) => state.types.find((t) => t.id === id);
 function ngPartners(sid) {
   return (state.ngPairs || [])
@@ -421,6 +484,8 @@ function ngPartners(sid) {
 }
 function requiredFor(t, day) {
   const dow = new Date(view.getFullYear(), view.getMonth(), day).getDay();
+  if (holidayName(day) && t.requiredHoliday != null) return t.requiredHoliday;
+  if (Array.isArray(t.requiredDow) && t.requiredDow[dow] != null) return t.requiredDow[dow];
   if (dow === 6 && t.requiredSat != null) return t.requiredSat;
   if (dow === 0 && t.requiredSun != null) return t.requiredSun;
   return t.required || 0;
@@ -443,9 +508,12 @@ function setCell(staffId, day, typeId) {
 }
 
 let saveTimer = null, draftTimer = null, saveRetryTimer = null;
+let pendingPayload = null, saveDirty = false;
 function save() {
   syncRoot();
   const payload = JSON.stringify(root);
+  pendingPayload = payload;
+  saveDirty = true;
   // 強制終了に備えて下書きを先に残す
   clearTimeout(draftTimer);
   draftTimer = setTimeout(() => {
@@ -460,6 +528,7 @@ async function persist(payload) {
   try {
     const r = await fetch("/api/data", { method: "POST", body: payload });
     if (!r.ok) throw new Error();
+    if (pendingPayload === payload) saveDirty = false;
     const d = new Date();
     $("saveState").textContent = "保存済み " + d.getHours() + ":" + String(d.getMinutes()).padStart(2, "0");
     $("saveState").style.color = "";
@@ -472,6 +541,29 @@ async function persist(payload) {
     saveRetryTimer = setTimeout(() => persist(payload), 5000);
   }
 }
+async function flushSave() {
+  clearTimeout(saveTimer);
+  clearTimeout(draftTimer);
+  if (!saveDirty || !pendingPayload) return true;
+  const payload = pendingPayload;
+  try {
+    const r = await fetch("/api/data", { method: "POST", body: payload, keepalive: true });
+    if (!r.ok) throw new Error();
+    if (pendingPayload === payload) saveDirty = false;
+    $("saveState").textContent = "保存済み";
+    $("saveState").style.color = "";
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+// タブを閉じる・ブラウザを終了するときも、未保存分を送り切る
+window.addEventListener("pagehide", () => {
+  if (saveDirty && pendingPayload && navigator.sendBeacon) {
+    navigator.sendBeacon("/api/data", new Blob([pendingPayload], { type: "application/json" }));
+    navigator.sendBeacon("/api/draft", new Blob([pendingPayload], { type: "application/json" }));
+  }
+});
 function snapshot() {
   undoStack.push(JSON.stringify(state));
   if (undoStack.length > 50) undoStack.shift();
@@ -840,8 +932,13 @@ function renderTypes() {
       `<td><input type="text" class="short" data-f="short" maxlength="2" value="${esc(t.short)}"></td>` +
       `<td><input type="text" class="time" data-f="time" value="${esc(t.time)}" placeholder="9:00-17:00"></td>` +
       `<td><input type="number" data-f="required" min="0" max="99" value="${t.required}"></td>` +
-      `<td><input type="number" data-f="requiredSat" min="0" max="99" placeholder="同じ" value="${t.requiredSat != null ? t.requiredSat : ""}"></td>` +
-      `<td><input type="number" data-f="requiredSun" min="0" max="99" placeholder="同じ" value="${t.requiredSun != null ? t.requiredSun : ""}"></td>` +
+      [1, 2, 3, 4, 5, 6, 0].map((dow) => {
+        const v = Array.isArray(t.requiredDow) && t.requiredDow[dow] != null ? t.requiredDow[dow]
+          : dow === 6 && t.requiredSat != null ? t.requiredSat
+          : dow === 0 && t.requiredSun != null ? t.requiredSun : "";
+        return `<td><input type="number" data-dow="${dow}" min="0" max="99" placeholder="同じ" style="width:44px" value="${v}"></td>`;
+      }).join("") +
+      `<td><input type="number" data-f="requiredHoliday" min="0" max="99" placeholder="同じ" style="width:44px" value="${t.requiredHoliday != null ? t.requiredHoliday : ""}"></td>` +
       `<td><input type="number" data-f="breakMin" min="0" max="480" step="15" value="${t.breakMin || 0}"></td>` +
       `<td><input type="color" data-f="color" value="${esc(t.color)}"></td>` +
       `<td style="text-align:center"><input type="checkbox" data-f="work" ${t.work ? "checked" : ""}></td>` +
@@ -855,7 +952,14 @@ function renderTypes() {
         snapshot();
         const f = input.dataset.f;
         if (f === "work") t.work = input.checked;
-        else if (f === "requiredSat" || f === "requiredSun") {
+        else if (input.dataset.dow != null) {
+          if (!Array.isArray(t.requiredDow)) t.requiredDow = [null, null, null, null, null, null, null];
+          const dow = Number(input.dataset.dow);
+          t.requiredDow[dow] = input.value === "" ? null : Math.max(0, Number(input.value) || 0);
+          if (dow === 6) delete t.requiredSat;
+          if (dow === 0) delete t.requiredSun;
+        }
+        else if (f === "requiredHoliday") {
           if (input.value === "") delete t[f];
           else t[f] = Math.max(0, Number(input.value) || 0);
         }
@@ -1048,65 +1152,157 @@ function renderNg() {
   });
 }
 
-// ---- 自動作成: 空欄だけを、必要人数・出勤日数の均等・連勤5日までで埋める ----
+// ---- 自動作成: 空欄だけを埋める ----
+// 組み合わせを探索して人員不足を避け、勤務時間（時間未設定なら日数）が
+// なるべく均等になる割り当てを選ぶ。連勤5日まで・出勤上限・相性NGを守る。
 function autoFill() {
   const workTypes = state.types.filter((t) => t.work);
   const days = daysInMonth();
-  const anyRequired = workTypes.some((t) => {
-    for (let d = 1; d <= days; d++) if (requiredFor(t, d) > 0) return true;
-    return false;
-  });
-  if (!anyRequired) { alert("区分設定で、必要人数を1以上にしてください。"); return; }
-  if (!state.staff.length) { alert("スタッフを追加してください。"); return; }
-  snapshot();
-  const workCount = {};
-  for (const s of state.staff) {
-    workCount[s.id] = 0;
-    for (let d = 1; d <= days; d++) {
-      const t = typeById(cellOf(s.id, d));
-      if (t && t.work) workCount[s.id]++;
-    }
-  }
-  // その日に入れた場合の連勤数。前後の入力済み出勤も数える
-  // (前だけ見ると、後ろの出勤とつながって6連勤になる)
-  const runIfAssigned = (sid, day) => {
-    let n = 1;
-    for (let offset = day - 1; offset >= day - 15; offset--) {
-      const date = new Date(view.getFullYear(), view.getMonth(), offset);
-      const t = typeById(cellAtDate(sid, date));
-      if (t && t.work) n++; else break;
-    }
-    for (let offset = day + 1; offset <= day + 15; offset++) {
-      const date = new Date(view.getFullYear(), view.getMonth(), offset);
-      const t = typeById(cellAtDate(sid, date));
-      if (t && t.work) n++; else break;
-    }
-    return n;
-  };
-  let shortage = 0;
+  const slots = [];
   for (let d = 1; d <= days; d++) {
     for (const t of workTypes) {
       const req = requiredFor(t, d);
-      if (req <= 0) continue;
-      let have = state.staff.filter((s) => cellOf(s.id, d) === t.id).length;
-      while (have < req) {
-        const candidates = state.staff
-          .filter((s) => !cellOf(s.id, d) && runIfAssigned(s.id, d) <= 5 &&
-            !(s.max > 0 && workCount[s.id] >= s.max) &&
-            !ngPartners(s.id).some((pid) => {
-              const pt = typeById(cellOf(pid, d));
-              return pt && pt.work;
-            }))
-          .sort((a, b) => workCount[a.id] - workCount[b.id] ||
-            runIfAssigned(a.id, d) - runIfAssigned(b.id, d));
-        if (!candidates.length) { shortage += req - have; break; }
-        const pick = candidates[0];
-        setCell(pick.id, d, t.id);
-        workCount[pick.id]++;
-        have++;
+      const have = state.staff.filter((st) => cellOf(st.id, d) === t.id).length;
+      for (let i = have; i < req; i++) slots.push({ day: d, type: t });
+    }
+  }
+  if (!workTypes.some((t) => { for (let d = 1; d <= days; d++) if (requiredFor(t, d) > 0) return true; return false; })) {
+    alert("区分設定で、必要人数を1以上にしてください。"); return;
+  }
+  if (!state.staff.length) { alert("スタッフを追加してください。"); return; }
+  if (!slots.length) { alert("必要人数はすでに満たしています。"); return; }
+  snapshot();
+
+  const staffIds = state.staff.map((st) => st.id);
+  const baseCount = {}, baseHours = {}, existingWork = {}; // existingWork[sid] = Set(月内日付+前後)
+  for (const st of state.staff) {
+    baseCount[st.id] = 0; baseHours[st.id] = 0; existingWork[st.id] = new Set();
+    for (let offset = -15; offset <= days + 15; offset++) {
+      const date = new Date(view.getFullYear(), view.getMonth(), offset);
+      const t = typeById(cellAtDate(st.id, date));
+      if (t && t.work) {
+        existingWork[st.id].add(offset);
+        if (offset >= 1 && offset <= days) { baseCount[st.id]++; baseHours[st.id] += typeHours(t); }
       }
     }
   }
+  const anyHours = workTypes.some((t) => typeHours(t) > 0);
+  const slotWeight = (t) => anyHours ? typeHours(t) : 1;
+
+  // 割り当て状態
+  const assigned = new Array(slots.length).fill(null); // staffId or null
+  const assignedDays = {}; // sid -> Set(day)
+  const count = {}, hours = {};
+  for (const sid of staffIds) { assignedDays[sid] = new Set(); count[sid] = baseCount[sid]; hours[sid] = baseHours[sid]; }
+
+  const runIf = (sid, day) => {
+    let n = 1;
+    for (let o = day - 1; o >= day - 15; o--) {
+      if (existingWork[sid].has(o) || assignedDays[sid].has(o)) n++; else break;
+    }
+    for (let o = day + 1; o <= day + 15; o++) {
+      if (existingWork[sid].has(o) || assignedDays[sid].has(o)) n++; else break;
+    }
+    return n;
+  };
+  const canAssign = (sid, slot) => {
+    const st = state.staff.find((x) => x.id === sid);
+    if (cellOf(sid, slot.day) || assignedDays[sid].has(slot.day)) return false;
+    if (st.max > 0 && count[sid] >= st.max) return false;
+    if (runIf(sid, slot.day) > 5) return false;
+    for (const pid of ngPartners(sid)) {
+      const pt = typeById(cellOf(pid, slot.day));
+      if ((pt && pt.work) || assignedDays[pid].has(slot.day)) return false;
+    }
+    return true;
+  };
+  const doAssign = (i, sid) => {
+    assigned[i] = sid;
+    assignedDays[sid].add(slots[i].day);
+    count[sid]++; hours[sid] += slotWeight(slots[i].type);
+  };
+  const undoAssign = (i) => {
+    const sid = assigned[i];
+    assigned[i] = null;
+    assignedDays[sid].delete(slots[i].day);
+    count[sid]--; hours[sid] -= slotWeight(slots[i].type);
+  };
+  const fairness = () => {
+    const vals = staffIds.map((sid) => anyHours ? hours[sid] : count[sid]);
+    const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+    return vals.reduce((a, v) => a + (v - avg) * (v - avg), 0);
+  };
+
+  // 候補が少ないスロットから埋める順序（同点は日付順）
+  const order = slots.map((_, i) => i).sort((a, b) => {
+    const ca = staffIds.filter((sid) => !cellOf(sid, slots[a].day)).length;
+    const cb = staffIds.filter((sid) => !cellOf(sid, slots[b].day)).length;
+    return ca - cb || slots[a].day - slots[b].day;
+  });
+
+  let best = null; // { filled, fair, assign: [...] }
+  let nodes = 0;
+  const NODE_LIMIT = 300000;
+  const deadline = Date.now() + 1800;
+  const recordBest = (filled) => {
+    const fair = fairness();
+    if (!best || filled > best.filled || (filled === best.filled && fair < best.fair)) {
+      best = { filled, fair, assign: assigned.slice() };
+    }
+  };
+  const dfs = (pos, filled) => {
+    if (nodes++ > NODE_LIMIT || Date.now() > deadline) return true; // 打ち切り
+    if (pos === order.length) { recordBest(filled); return filled === slots.length; }
+    // 残り全部埋めても best に届かない枝は切る
+    if (best && filled + (order.length - pos) < best.filled) return false;
+    const i = order[pos];
+    const cands = staffIds.filter((sid) => canAssign(sid, slots[i]))
+      .sort((a, b) => (anyHours ? hours[a] - hours[b] : count[a] - count[b]) || runIf(a, slots[i].day) - runIf(b, slots[i].day));
+    for (const sid of cands) {
+      doAssign(i, sid);
+      const done = dfs(pos + 1, filled + 1);
+      undoAssign(i);
+      if (done && best && best.filled === slots.length) return true;
+      if (nodes > NODE_LIMIT || Date.now() > deadline) return true;
+    }
+    // このスロットを空ける枝（不足を許す）
+    if (!best || filled + (order.length - pos - 1) >= best.filled) {
+      dfs(pos + 1, filled);
+    }
+    return false;
+  };
+  dfs(0, 0);
+  if (!best) best = { filled: 0, fair: 0, assign: new Array(slots.length).fill(null) };
+
+  // best を復元して、公平になる入れ替え・移動を繰り返す
+  for (let i = 0; i < slots.length; i++) if (assigned[i]) undoAssign(i);
+  best.assign.forEach((sid, i) => { if (sid) doAssign(i, sid); });
+  for (let iter = 0; iter < 200; iter++) {
+    let improved = false;
+    const curFair = fairness();
+    outer:
+    for (let i = 0; i < slots.length; i++) {
+      if (!assigned[i]) continue;
+      const from = assigned[i];
+      for (const sid of staffIds) {
+        if (sid === from) continue;
+        undoAssign(i);
+        if (canAssign(sid, slots[i])) {
+          doAssign(i, sid);
+          if (fairness() < curFair - 1e-9) { improved = true; break outer; }
+          undoAssign(i);
+        }
+        doAssign(i, from);
+      }
+    }
+    if (!improved) break;
+  }
+
+  let shortage = 0;
+  slots.forEach((slot, i) => {
+    if (assigned[i]) setCell(assigned[i], slot.day, slot.type.id);
+    else shortage++;
+  });
   changed();
   if (shortage > 0) {
     alert("自動作成しましたが、条件を満たせるスタッフがいないため " + shortage + " 人分は不足しています。\n不足の日は表の下に赤く表示されます。");
@@ -1449,6 +1645,8 @@ $("importFile").addEventListener("change", async (e) => {
 });
 $("quitBtn").addEventListener("click", async () => {
   if (!confirm("終了しますか？")) return;
+  const saved = await flushSave();
+  if (!saved && !confirm("保存できていません。このまま終了しますか？")) return;
   try { await fetch("/api/quit", { method: "POST" }); } catch (e) {}
   document.body.innerHTML = '<p style="padding:24px;">終了しました。このタブを閉じてください。</p>';
 });

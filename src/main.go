@@ -28,7 +28,7 @@ import (
 //go:embed index.html
 var indexHTML []byte
 
-const appVersion = "0.9.3"
+const appVersion = "0.9.4"
 const addr = "127.0.0.1:17321"
 const appURL = "http://" + addr + "/"
 
