@@ -1,0 +1,10 @@
+dist/
+*.exe
+shift-data.shift
+shift-data.shift.bak
+shift-data.draft.shift
+.shift-session
+受信ファイル/
+src/icon.ico
+src/icon.png
+src/resource.syso

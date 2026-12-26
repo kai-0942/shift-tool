@@ -1,0 +1,1575 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>シフト表</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #f2f2f2; color: #222;
+    font-family: "Yu Gothic UI", "Yu Gothic", "Hiragino Kaku Gothic ProN", Meiryo, sans-serif;
+    font-size: 14px;
+  }
+  .bar {
+    background: #fff; border-bottom: 1px solid #ccc;
+    padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  }
+  .bar .spacer { flex: 1; }
+  #titleInput {
+    font-size: 16px; font-weight: bold; border: 1px solid transparent; padding: 4px 6px; width: 220px;
+    font-family: inherit; background: transparent;
+  }
+  #titleInput:hover, #titleInput:focus { border-color: #bbb; background: #fff; outline: none; }
+  .monthNav { display: flex; align-items: center; gap: 4px; }
+  #monthLabel { font-size: 16px; font-weight: bold; min-width: 110px; text-align: center; }
+  button {
+    font-family: inherit; font-size: 13px; padding: 5px 12px; cursor: pointer;
+    background: #fff; border: 1px solid #aaa; border-radius: 3px; color: #222;
+  }
+  button:hover { background: #eee; }
+  button.primary { background: #2f5597; border-color: #2f5597; color: #fff; }
+  button.primary:hover { background: #274a82; }
+  input[type="text"], input[type="number"] {
+    font-family: inherit; font-size: 13px; padding: 5px 6px;
+    border: 1px solid #aaa; border-radius: 3px; background: #fff;
+  }
+  #saveState { color: #777; font-size: 12px; }
+  .stamp {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 6px;
+    border: 1px solid #aaa; border-radius: 3px; background: #fff; cursor: pointer; user-select: none;
+  }
+  .stamp .chip {
+    display: inline-block; min-width: 22px; text-align: center; padding: 1px 2px;
+    border: 1px solid rgba(0,0,0,.25); font-weight: bold; font-size: 13px;
+  }
+  .stamp.selected { outline: 2px solid #2f5597; outline-offset: -1px; }
+  .stamp small { color: #666; }
+  .hint { color: #777; font-size: 12px; }
+  main { padding: 12px; }
+  .sheet {
+    background: #fff; border: 1px solid #ccc; padding: 14px; overflow-x: auto;
+  }
+  .sheetHead { display: flex; align-items: baseline; gap: 14px; margin-bottom: 8px; }
+  .sheetHead h1 { font-size: 18px; margin: 0; }
+  .sheetHead .sub { color: #555; }
+  table.grid { border-collapse: collapse; width: 100%; table-layout: fixed; }
+  table.grid th, table.grid td {
+    border: 1px solid #bbb; text-align: center; padding: 0; height: 30px;
+    font-size: 13px; white-space: nowrap; overflow: hidden;
+  }
+  #gridWrap { overflow: auto; max-height: 72vh; }
+  table.grid th { background: #e9edf3; font-weight: bold; position: sticky; top: 0; z-index: 2; }
+  table.grid td.nameCell, table.grid th.nameCell { position: sticky; left: 0; z-index: 1; }
+  table.grid th.nameCell { z-index: 3; }
+  table.grid td.cell.focused { outline: 2px solid #111; outline-offset: -2px; }
+  table.grid th.holiday { color: #b02a2a; }
+  table.grid td.holiday { background: #fdf3f3; }
+  table.grid th.sat { color: #2456a6; }
+  table.grid th.sun { color: #b02a2a; }
+  table.grid td.nameCell, table.grid th.nameCell {
+    width: 158px; text-align: left; padding: 0 4px; background: #f7f7f7;
+  }
+  table.grid td.cell { cursor: pointer; user-select: none; font-weight: bold; }
+  table.grid td.cell:hover { outline: 2px solid #2f5597; outline-offset: -2px; }
+  table.grid td.sat { background: #f2f6fc; }
+  table.grid td.sun { background: #fdf3f3; }
+  table.grid td.today { outline: 2px solid #d97706; outline-offset: -2px; }
+  table.grid tr.countRow td { background: #fafafa; color: #333; font-size: 12px; height: 24px; }
+  table.grid tr.countRow td.short { background: #fbe4e4; color: #b02a2a; font-weight: bold; }
+  table.grid tr.countRow td.nameCell { font-size: 12px; color: #555; }
+  .nameInput {
+    width: 80px; border: 1px solid transparent; background: transparent; font-family: inherit;
+    font-size: 13px; padding: 3px 2px;
+  }
+  .nameInput:hover, .nameInput:focus { border-color: #bbb; background: #fff; outline: none; }
+  .delBtn { border: none; background: none; color: #999; padding: 2px 4px; font-size: 13px; }
+  .delBtn:hover { color: #b02a2a; background: none; }
+  .cols { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+  .box { background: #fff; border: 1px solid #ccc; padding: 10px 12px; }
+  .box h2 { font-size: 14px; margin: 0 0 8px; }
+  table.mini { border-collapse: collapse; }
+  table.mini th, table.mini td { border: 1px solid #ccc; padding: 3px 10px; text-align: center; font-size: 13px; }
+  table.mini th { background: #e9edf3; }
+  table.mini td:first-child { text-align: left; }
+  .warn { color: #b02a2a; }
+  #warnings { margin: 0; padding-left: 18px; }
+  #warnings li { margin: 2px 0; }
+  .ok { color: #2e7d32; }
+  #memo {
+    width: 100%; min-height: 64px; font-family: inherit; font-size: 13px;
+    border: 1px solid #aaa; border-radius: 3px; padding: 6px; resize: vertical;
+  }
+  .panel { display: none; }
+  .panel.open { display: block; }
+  button.active { background: #2f5597; border-color: #2f5597; color: #fff; }
+  .panel h3 { margin: 0 0 8px; font-size: 14px; }
+  .panelRow { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-start; }
+  select {
+    font-family: inherit; font-size: 13px; padding: 5px 6px;
+    border: 1px solid #aaa; border-radius: 3px; background: #fff;
+  }
+  textarea.plain {
+    font-family: inherit; font-size: 13px; border: 1px solid #aaa; border-radius: 3px; padding: 6px;
+  }
+  .hopeDays { display: flex; flex-wrap: wrap; gap: 3px; max-width: 560px; }
+  .hopeDay {
+    width: 38px; padding: 4px 0; text-align: center; border: 1px solid #bbb; background: #fff;
+    cursor: pointer; user-select: none; font-size: 12px; line-height: 1.25;
+  }
+  .hopeDay.sat { color: #2456a6; } .hopeDay.sun, .hopeDay.holiday { color: #b02a2a; }
+  .hopeDay.picked { background: #2f5597; color: #fff; border-color: #2f5597; font-weight: bold; }
+  table.grid td.cell.selected { box-shadow: inset 0 0 0 2px #2f5597; background: #dbe7f7 !important; }
+  #selInfo { color: #2f5597; font-weight: bold; font-size: 12px; }
+  table.types { border-collapse: collapse; }
+  table.types th, table.types td { border: 1px solid #ccc; padding: 4px 6px; font-size: 13px; }
+  table.types th { background: #e9edf3; }
+  table.types input[type="text"] { width: 110px; }
+  table.types input.short { width: 44px; text-align: center; }
+  table.types input.time { width: 110px; }
+  table.types input[type="number"] { width: 56px; }
+  table.types input[type="color"] { width: 40px; height: 26px; padding: 0; border: 1px solid #aaa; background: #fff; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; color: #444; font-size: 12px; }
+  .legend .chip {
+    display: inline-block; min-width: 20px; text-align: center; padding: 0 2px; margin-right: 4px;
+    border: 1px solid rgba(0,0,0,.25); font-weight: bold;
+  }
+  #lockOverlay {
+    display: none; position: fixed; inset: 0; background: #f2f2f2; z-index: 100;
+    align-items: center; justify-content: center;
+  }
+  #lockOverlay.open { display: flex; }
+  .lockBox { background: #fff; border: 1px solid #ccc; padding: 28px 32px; width: 320px; }
+  .lockBox h2 { margin: 0 0 6px; font-size: 17px; }
+  .lockBox input { width: 100%; margin: 10px 0; padding: 8px; font-size: 15px; }
+  .lockBox button { width: 100%; padding: 8px; font-size: 14px; }
+  #lockError { color: #b02a2a; min-height: 18px; font-size: 13px; }
+  @media print {
+    @page { size: A4 landscape; margin: 10mm; }
+    body { background: #fff; }
+    .bar, .cols, .noPrint { display: none !important; }
+    main { padding: 0; }
+    .sheet { border: none; padding: 0; overflow: visible; }
+    #gridWrap { overflow: visible; max-height: none; }
+    table.grid th, table.grid td.nameCell { position: static; }
+    table.grid th, table.grid td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .delBtn { display: none; }
+    .nameInput { width: auto; }
+  }
+</style>
+</head>
+<body>
+<div id="lockOverlay">
+  <div class="lockBox">
+    <h2>シフト表</h2>
+    <div class="hint">パスワードを入力してください</div>
+    <input id="lockPassword" type="password" autocomplete="current-password">
+    <div id="lockError"></div>
+    <button id="unlockBtn" class="primary">開く</button>
+  </div>
+</div>
+<div class="bar">
+  <input id="titleInput" type="text" placeholder="店名・部署名など">
+  <select id="tableSelect" title="シフト表の切り替え"></select>
+  <button id="newTableBtn" title="新しいシフト表を作る">表を追加</button>
+  <button id="renameTableBtn">表の名前変更</button>
+  <button id="deleteTableBtn">表を削除</button>
+  <div class="monthNav">
+    <button id="prevMonth">◀</button>
+    <span id="monthLabel"></span>
+    <button id="nextMonth">▶</button>
+    <button id="thisMonth">今月</button>
+  </div>
+  <span class="spacer"></span>
+  <span id="saveState"></span>
+  <button id="undoBtn">戻す</button>
+  <button id="redoBtn">やり直し</button>
+  <button id="copyPrevBtn">前月コピー</button>
+  <button id="autoBtn" class="primary">自動作成</button>
+  <button id="pngBtn">PNG保存</button>
+  <button id="csvBtn">CSV</button>
+  <button id="printBtn">印刷</button>
+  <button data-panel="hopePanel">希望入力</button>
+  <button data-panel="staffPanel">スタッフ</button>
+  <button data-panel="patternPanel">パターン</button>
+  <button data-panel="settings">区分設定</button>
+  <button data-panel="sharePanel">共有</button>
+  <button data-panel="aboutPanel">このアプリについて</button>
+  <button id="quitBtn">終了</button>
+</div>
+<div class="bar">
+  <button id="modeBtn" title="ドラッグで範囲を選んでから区分を押すと、まとめて入力できます">範囲選択</button>
+  <span id="selInfo"></span>
+  <span id="stamps"></span>
+  <span class="hint">区分を選んでマスをクリック（ドラッグで連続入力、右クリックで消去）。数字キーで区分切替、矢印キーで移動、Enterで入力、Deleteで消去。「範囲選択」を押すとドラッグで選んだマスにまとめて入力できます。休み・有給を先に入れてから自動作成すると、空欄だけ埋めます。</span>
+  <span class="spacer"></span>
+  <input id="newStaff" type="text" placeholder="スタッフ名" style="width:130px">
+  <button id="addStaff">スタッフ追加</button>
+</div>
+<div class="bar panel" id="hopePanel">
+  <div>
+    <h3>希望入力</h3>
+    <div class="panelRow">
+      <div>
+        <div style="margin-bottom:6px;">
+          <select id="hopeStaff"></select>
+          <select id="hopeType"></select>
+          <button id="hopeApply" class="primary">表に反映</button>
+          <button id="hopeClear">選択を消す</button>
+        </div>
+        <div class="hopeDays" id="hopeDays"></div>
+        <div class="hint" style="margin-top:6px;">スタッフと区分を選んで、日付をクリックしてから「表に反映」。</div>
+      </div>
+      <div>
+        <textarea id="hopeText" class="plain" rows="6" cols="34" placeholder="田中: 1, 5, 12&#10;佐藤(早番): 3, 4&#10;鈴木: 10, 11"></textarea>
+        <div style="margin-top:6px;">
+          <button id="hopeImport">貼り付けを取り込む</button>
+          <span class="hint">1行に1人。「名前: 日付」で休み、区分を付けるとその区分。未登録の名前は自動で登録されます。</span>
+        </div>
+        <div id="hopeResult" class="hint" style="margin-top:4px;"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="bar panel" id="staffPanel">
+  <div>
+    <h3>スタッフ</h3>
+    <div class="panelRow">
+      <div>
+        <textarea id="bulkNames" class="plain" rows="6" cols="24" placeholder="田中&#10;佐藤&#10;鈴木"></textarea>
+        <div style="margin-top:6px;"><button id="bulkAdd" class="primary">まとめて登録</button></div>
+        <div class="hint" style="margin-top:4px;">1行に1人。カンマ区切りでも可。登録済みの名前は飛ばします。</div>
+        <div id="bulkResult" class="hint" style="margin-top:4px;"></div>
+      </div>
+      <div id="staffTableWrap"></div>
+      <div>
+        <div style="font-weight:bold; margin-bottom:6px;">同じ日にしない組み合わせ</div>
+        <select id="ngA"></select>
+        <span>と</span>
+        <select id="ngB"></select>
+        <button id="ngAdd">追加</button>
+        <div id="ngList" style="margin-top:8px;"></div>
+        <div class="hint" style="margin-top:4px;">自動作成ではこの2人を同じ日に出勤させません。手入力で重なった日はチェック欄に出ます。</div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="bar panel" id="patternPanel">
+  <div>
+    <h3>週間パターン</h3>
+    <div style="margin-bottom:8px;">
+      <select id="patternStaff"></select>
+      <button id="patternApplyOne" class="primary">この人を今月に適用</button>
+      <button id="patternApplyAll">全員分を今月に適用</button>
+      <span class="hint">曜日ごとの固定シフト。空欄の曜日は触りません。変更は自動で保存されます。</span>
+    </div>
+    <div id="patternRows"></div>
+  </div>
+</div>
+<div class="bar panel" id="sharePanel">
+  <div>
+    <h3>ファイルの送受信</h3>
+    <div class="panelRow">
+      <div style="min-width:320px;">
+        <b>同じWi-Fi内（ローカル）</b>
+        <div style="margin:6px 0;">
+          <button id="lanStart" class="primary">共有を開始</button>
+          <button id="lanStop">共有を停止</button>
+        </div>
+        <div id="lanUrls" class="hint">停止中です。開始すると、相手のスマホやPCのブラウザで開けるURLが出ます。</div>
+        <div style="margin-top:10px;">
+          相手に送るファイル: <input type="file" id="shareFile">
+          <div id="shareFileState" class="hint"></div>
+        </div>
+        <div class="hint" style="margin-top:6px;">URLを知っている相手はデータのダウンロードとファイル送信ができます。終わったら停止してください。初回はWindowsのファイアウォール確認が出ることがあります。</div>
+      </div>
+      <div style="min-width:300px;">
+        <b>ファイルで受け渡し（ネット越しも可）</b>
+        <div style="margin:6px 0; display:flex; gap:8px; flex-wrap:wrap;">
+          <button id="exportShiftBtn">データをファイルに保存 (.shift)</button>
+          <button id="importShiftBtn">ファイルから読み込む</button>
+          <input id="importShiftFile" type="file" accept=".shift,.json" style="display:none">
+        </div>
+        <div class="hint">保存したファイルをLINEやメールで送れば、離れた相手とも受け渡しできます。読み込むと現在の全データが置き換わります。</div>
+        <div style="margin-top:10px;"><b>受信したファイル</b> <span class="hint">（exeと同じフォルダの「受信ファイル」に入ります）</span></div>
+        <div id="inboxList" class="hint" style="margin-top:4px;">まだありません</div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="bar panel" id="aboutPanel">
+  <div>
+    <h3>このアプリについて</h3>
+    <table class="mini" style="text-align:left;">
+      <tr><td>バージョン</td><td id="aboutVersion" style="text-align:left;">-</td></tr>
+      <tr><td>exeのSHA-256</td><td id="aboutHash" style="text-align:left; font-family:Consolas,monospace; font-size:11px; word-break:break-all;">-</td></tr>
+      <tr><td>データの保存先</td><td style="text-align:left;">exeと同じフォルダの shift-data.shift のみ</td></tr>
+      <tr><td>外部送信</td><td style="text-align:left;">なし（共有を開始したときだけ、同じWi-Fi内で待ち受けます）</td></tr>
+      <tr><td>暗号化</td><td style="text-align:left;">AES-256-GCM。パスワード設定時はパスワードで鍵を包みます</td></tr>
+      <tr><td>コード署名</td><td style="text-align:left;">現在なし。配布元のSHA-256と上の値が一致するかで、正規のファイルか確認できます</td></tr>
+    </table>
+    <div class="hint" style="margin-top:6px;">SHA-256は、配布ページに書かれた値と一致すれば、途中で書き換えられていないことが分かります。</div>
+  </div>
+</div>
+<div class="bar panel" id="settings">
+  <div>
+    <table class="types">
+      <thead><tr><th>区分名</th><th>表示</th><th>時間</th><th>必要人数</th><th>土</th><th>日</th><th>休憩(分)</th><th>色</th><th>出勤</th><th></th></tr></thead>
+      <tbody id="typeRows"></tbody>
+    </table>
+    <div style="margin-top:8px; display:flex; gap:8px; align-items:center;">
+      <button id="addType">区分を追加</button>
+      <span class="hint">必要人数は1日あたり。土・日は空欄なら平日と同じ人数です。0にすると自動作成・不足チェックの対象外になります。「出勤」のチェックを外すと休み扱いです。</span>
+      <span class="spacer"></span>
+      <span id="passwordState" class="hint"></span>
+      <input id="newPassword" type="password" placeholder="新しいパスワード" autocomplete="new-password" style="width:150px">
+      <input id="newPassword2" type="password" placeholder="もう一度入力" autocomplete="new-password" style="width:130px">
+      <button id="setPasswordBtn">パスワードを設定</button>
+      <button id="removePasswordBtn">パスワードを解除</button>
+      <button id="lockNowBtn">今すぐロック</button>
+      <span class="spacer"></span>
+      <button id="exportBtn">バックアップ保存</button>
+      <button id="importBtn">バックアップ読込</button>
+      <input id="importFile" type="file" accept=".json" style="display:none">
+    </div>
+  </div>
+</div>
+<main>
+  <div class="sheet" id="sheet">
+    <div class="sheetHead">
+      <h1 id="sheetTitle"></h1>
+      <span class="sub" id="sheetMonth"></span>
+    </div>
+    <div id="gridWrap"></div>
+    <div class="legend" id="legend"></div>
+    <div id="printMemo" style="margin-top:8px; white-space:pre-wrap;"></div>
+  </div>
+  <div class="cols">
+    <div class="box">
+      <h2>スタッフ別集計</h2>
+      <div id="summary"></div>
+    </div>
+    <div class="box" style="flex:1; min-width:260px;">
+      <h2>チェック</h2>
+      <div id="warnWrap"></div>
+    </div>
+    <div class="box" style="flex:1; min-width:260px;">
+      <h2>メモ</h2>
+      <textarea id="memo" placeholder="連絡事項など（印刷・PNGにも入ります）"></textarea>
+    </div>
+  </div>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const uid = () => Math.random().toString(36).slice(2, 9);
+const WEEK = ["日", "月", "火", "水", "木", "金", "土"];
+
+function defaultState() {
+  return {
+    title: "",
+    staff: ["田中", "佐藤", "鈴木", "高橋"].map((name) => ({ id: uid(), name })),
+    types: [
+      { id: uid(), name: "早番", short: "早", time: "9:00-17:00", color: "#dce9f7", required: 2, work: true, breakMin: 60 },
+      { id: uid(), name: "遅番", short: "遅", time: "13:00-21:00", color: "#fdeeda", required: 2, work: true, breakMin: 60 },
+      { id: uid(), name: "休み", short: "休", time: "", color: "#eeeeee", required: 0, work: false },
+      { id: uid(), name: "有給", short: "有", time: "", color: "#e6f2e4", required: 0, work: false },
+    ],
+    months: {},
+  };
+}
+
+let state = defaultState();
+let root = null; // { activeId, tables: [{ id, name, data }] }
+function wrapPayload(data) {
+  if (data && Array.isArray(data.tables) && data.tables.length) {
+    if (!data.tables.find((t) => t.id === data.activeId)) data.activeId = data.tables[0].id;
+    return data;
+  }
+  const tableData = data && data.staff && data.types ? data : defaultState();
+  const table = { id: uid(), name: tableData.title || "シフト表1", data: tableData };
+  return { activeId: table.id, tables: [table] };
+}
+function activeTable() { return root.tables.find((t) => t.id === root.activeId) || root.tables[0]; }
+function syncRoot() { if (root) activeTable().data = state; }
+let view = new Date(); view.setDate(1);
+let stamp = null; // typeId or "erase"
+let undoStack = [];
+let redoStack = [];
+let focusCell = null;
+let selectMode = false;
+let selection = new Set();
+let drag = null;
+let hopeStaffId = null, hopeTypeId = null, hopeDays = new Set();
+let patternStaffId = null;
+
+const monthKey = () => view.getFullYear() + "-" + String(view.getMonth() + 1).padStart(2, "0");
+const daysInMonth = () => new Date(view.getFullYear(), view.getMonth() + 1, 0).getDate();
+function monthData() {
+  const k = monthKey();
+  if (!state.months[k]) state.months[k] = { cells: {}, memo: "" };
+  return state.months[k];
+}
+const typeById = (id) => state.types.find((t) => t.id === id);
+function ngPartners(sid) {
+  return (state.ngPairs || [])
+    .filter((pair) => pair[0] === sid || pair[1] === sid)
+    .map((pair) => pair[0] === sid ? pair[1] : pair[0]);
+}
+function requiredFor(t, day) {
+  const dow = new Date(view.getFullYear(), view.getMonth(), day).getDay();
+  if (dow === 6 && t.requiredSat != null) return t.requiredSat;
+  if (dow === 0 && t.requiredSun != null) return t.requiredSun;
+  return t.required || 0;
+}
+function cellOf(staffId, day) {
+  const c = monthData().cells[staffId];
+  return c ? c[day] : undefined;
+}
+function cellAtDate(staffId, date) {
+  const k = date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0");
+  const m = state.months[k];
+  if (!m || !m.cells[staffId]) return undefined;
+  return m.cells[staffId][date.getDate()];
+}
+function setCell(staffId, day, typeId) {
+  const m = monthData();
+  if (!m.cells[staffId]) m.cells[staffId] = {};
+  if (typeId) m.cells[staffId][day] = typeId;
+  else delete m.cells[staffId][day];
+}
+
+let saveTimer = null, draftTimer = null, saveRetryTimer = null;
+function save() {
+  syncRoot();
+  const payload = JSON.stringify(root);
+  // 強制終了に備えて下書きを先に残す
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(() => {
+    fetch("/api/draft", { method: "POST", body: payload, keepalive: true }).catch(() => {});
+  }, 200);
+  $("saveState").textContent = "保存中…";
+  $("saveState").style.color = "";
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => persist(payload), 400);
+}
+async function persist(payload) {
+  try {
+    const r = await fetch("/api/data", { method: "POST", body: payload });
+    if (!r.ok) throw new Error();
+    const d = new Date();
+    $("saveState").textContent = "保存済み " + d.getHours() + ":" + String(d.getMinutes()).padStart(2, "0");
+    $("saveState").style.color = "";
+    clearTimeout(saveRetryTimer);
+  } catch (e) {
+    try { localStorage.setItem("shift-data", payload); } catch (e2) {}
+    $("saveState").textContent = "保存できていません（再試行中）";
+    $("saveState").style.color = "#b02a2a";
+    clearTimeout(saveRetryTimer);
+    saveRetryTimer = setTimeout(() => persist(payload), 5000);
+  }
+}
+function snapshot() {
+  undoStack.push(JSON.stringify(state));
+  if (undoStack.length > 50) undoStack.shift();
+  redoStack = [];
+}
+function changed() { render(); save(); }
+
+async function load() {
+  let session = null;
+  try {
+    const sr = await fetch("/api/session");
+    if (sr.ok) session = await sr.json();
+  } catch (e) {}
+  if (session && session.locked) {
+    $("lockOverlay").classList.add("open");
+    $("lockPassword").focus();
+    return; // 解錠後に loadData() が呼ばれる
+  }
+  await loadData(session);
+}
+async function loadData(session) {
+  let payload = null;
+  try {
+    const r = await fetch("/api/data");
+    if (r.ok) payload = await r.json();
+    if (!session) {
+      const sr = await fetch("/api/session");
+      if (sr.ok) session = await sr.json();
+    }
+    if (session && session.abnormal && session.draft &&
+        JSON.stringify(session.draft) !== JSON.stringify(payload)) {
+      if (confirm("前回は正常に終了しませんでした。保存されていない変更があります。\n続きから再開しますか？\n\nOK: 続きから再開 / キャンセル: 保存済みの状態で開く")) {
+        payload = session.draft;
+        root = wrapPayload(payload);
+        state = activeTable().data;
+        save();
+      } else {
+        fetch("/api/draft", { method: "DELETE" }).catch(() => {});
+      }
+    }
+  } catch (e) {
+    try {
+      const raw = localStorage.getItem("shift-data");
+      if (raw) payload = JSON.parse(raw);
+    } catch (e2) {}
+  }
+  if (!root) {
+    root = wrapPayload(payload);
+    state = activeTable().data;
+  }
+  if (!stamp && state.types.length) stamp = state.types[0].id;
+  $("titleInput").value = state.title || "";
+  render();
+  refreshPasswordState();
+}
+async function refreshPasswordState() {
+  try {
+    const r = await fetch("/api/session");
+    if (!r.ok) return;
+    const session = await r.json();
+    $("passwordState").textContent = session.passwordSet
+      ? "パスワード設定済み（忘れると開けません）"
+      : "パスワード未設定";
+    $("removePasswordBtn").style.display = session.passwordSet ? "" : "none";
+    $("lockNowBtn").style.display = session.passwordSet ? "" : "none";
+  } catch (e) {}
+}
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function renderStamps() {
+  let html = "";
+  for (const t of state.types) {
+    html += `<span class="stamp ${stamp === t.id ? "selected" : ""}" data-stamp="${t.id}">` +
+      `<span class="chip" style="background:${esc(t.color)}">${esc(t.short || t.name.slice(0, 1))}</span>` +
+      `${esc(t.name)}${t.time ? ` <small>${esc(t.time)}</small>` : ""}</span> `;
+  }
+  html += `<span class="stamp ${stamp === "erase" ? "selected" : ""}" data-stamp="erase">消す</span>`;
+  $("stamps").innerHTML = html;
+  $("stamps").querySelectorAll("[data-stamp]").forEach((el) => {
+    el.addEventListener("click", () => {
+      stamp = el.dataset.stamp;
+      if (selection.size) {
+        snapshot();
+        for (const key of selection) {
+          const [sid, day] = key.split(":");
+          setCell(sid, Number(day), stamp === "erase" ? null : stamp);
+        }
+        selection.clear();
+        changed();
+      } else {
+        renderStamps();
+      }
+    });
+  });
+  $("selInfo").textContent = selection.size ? selection.size + "マス選択中" : "";
+}
+
+function counts() {
+  // counts[typeId][day]
+  const result = {};
+  for (const t of state.types) result[t.id] = {};
+  for (const s of state.staff) {
+    for (let d = 1; d <= daysInMonth(); d++) {
+      const tid = cellOf(s.id, d);
+      if (tid && result[tid]) result[tid][d] = (result[tid][d] || 0) + 1;
+    }
+  }
+  return result;
+}
+
+function renderGrid() {
+  const days = daysInMonth();
+  const today = new Date();
+  const isThisMonth = today.getFullYear() === view.getFullYear() && today.getMonth() === view.getMonth();
+  let html = '<table class="grid"><thead><tr><th class="nameCell">名前</th>';
+  for (let d = 1; d <= days; d++) {
+    const dow = new Date(view.getFullYear(), view.getMonth(), d).getDay();
+    const hol = holidayName(d);
+    const cls = hol ? "holiday" : dow === 0 ? "sun" : dow === 6 ? "sat" : "";
+    html += `<th class="${cls}"${hol ? ` title="${esc(hol)}"` : ""}>${d}<br>${WEEK[dow]}</th>`;
+  }
+  html += "</tr></thead><tbody>";
+  for (const s of state.staff) {
+    html += `<tr><td class="nameCell"><input class="nameInput" data-staff="${s.id}" value="${esc(s.name)}">` +
+      `<button class="delBtn" data-up="${s.id}" title="上へ">↑</button>` +
+      `<button class="delBtn" data-down="${s.id}" title="下へ">↓</button>` +
+      `<button class="delBtn" data-del="${s.id}" title="削除">×</button></td>`;
+    for (let d = 1; d <= days; d++) {
+      const dow = new Date(view.getFullYear(), view.getMonth(), d).getDay();
+      const tid = cellOf(s.id, d);
+      const t = tid ? typeById(tid) : null;
+      const hol = holidayName(d);
+      const focused = focusCell && focusCell.sid === s.id && focusCell.day === d;
+      const cls = ["cell", hol ? "holiday" : dow === 0 ? "sun" : dow === 6 ? "sat" : "",
+        isThisMonth && today.getDate() === d ? "today" : "", focused ? "focused" : "",
+        selection.has(s.id + ":" + d) ? "selected" : ""].join(" ");
+      const style = t ? ` style="background:${esc(t.color)}"` : "";
+      const tip = [s.name, (view.getMonth() + 1) + "/" + d, hol, t ? t.name + (t.time ? " " + t.time : "") : ""].filter(Boolean).join(" ");
+      html += `<td class="${cls}" data-cell="${s.id}:${d}"${style} title="${esc(tip)}">${t ? esc(t.short || t.name.slice(0, 1)) : ""}</td>`;
+    }
+    html += "</tr>";
+  }
+  const cnt = counts();
+  for (const t of state.types) {
+    if (!t.work) continue;
+    html += `<tr class="countRow"><td class="nameCell">${esc(t.name)}の人数</td>`;
+    for (let d = 1; d <= days; d++) {
+      const n = cnt[t.id][d] || 0;
+      const req = requiredFor(t, d);
+      const short = req > 0 && n < req;
+      html += `<td class="${short ? "short" : ""}">${n}${req > 0 ? "/" + req : ""}</td>`;
+    }
+    html += "</tr>";
+  }
+  html += "</tbody></table>";
+  $("gridWrap").innerHTML = html;
+
+  $("gridWrap").querySelectorAll(".nameInput").forEach((input) => {
+    input.addEventListener("change", () => {
+      const s = state.staff.find((x) => x.id === input.dataset.staff);
+      if (s) { snapshot(); s.name = input.value.trim() || s.name; changed(); }
+    });
+  });
+  $("gridWrap").querySelectorAll("[data-del]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const s = state.staff.find((x) => x.id === btn.dataset.del);
+      if (!s || !confirm(s.name + " を削除しますか？")) return;
+      snapshot();
+      state.staff = state.staff.filter((x) => x.id !== s.id);
+      state.ngPairs = (state.ngPairs || []).filter((pair) => pair[0] !== s.id && pair[1] !== s.id);
+      for (const k in state.months) delete state.months[k].cells[s.id];
+      changed();
+    });
+  });
+  const moveStaff = (id, dir) => {
+    const i = state.staff.findIndex((x) => x.id === id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= state.staff.length) return;
+    snapshot();
+    [state.staff[i], state.staff[j]] = [state.staff[j], state.staff[i]];
+    changed();
+  };
+  $("gridWrap").querySelectorAll("[data-up]").forEach((b) => b.addEventListener("click", () => moveStaff(b.dataset.up, -1)));
+  $("gridWrap").querySelectorAll("[data-down]").forEach((b) => b.addEventListener("click", () => moveStaff(b.dataset.down, 1)));
+  $("gridWrap").querySelectorAll("[data-cell]").forEach((td) => {
+    const [sid, dayStr] = td.dataset.cell.split(":");
+    const day = Number(dayStr);
+    td.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      focusCell = { sid, day };
+      if (selectMode && e.button !== 2) {
+        drag = { mode: "select", startIdx: state.staff.findIndex((x) => x.id === sid), startDay: day };
+        updateSelection(sid, day);
+      } else {
+        drag = { mode: "paint", value: e.button === 2 ? null : (stamp === "erase" ? null : stamp), snapshotted: false };
+        applyPaint(sid, day);
+      }
+    });
+    td.addEventListener("mouseenter", () => {
+      if (!drag) return;
+      if (drag.mode === "paint") applyPaint(sid, day);
+      else updateSelection(sid, day);
+    });
+    td.addEventListener("contextmenu", (e) => e.preventDefault());
+  });
+  function applyPaint(sid, day) {
+    if (cellOf(sid, day) === (drag.value || undefined)) { renderGrid(); return; }
+    if (!drag.snapshotted) { snapshot(); drag.snapshotted = true; }
+    setCell(sid, day, drag.value);
+    renderGrid(); renderSummary(); save();
+  }
+  function updateSelection(sid, day) {
+    const idx = state.staff.findIndex((x) => x.id === sid);
+    selection = new Set();
+    for (let i = Math.min(drag.startIdx, idx); i <= Math.max(drag.startIdx, idx); i++) {
+      for (let d = Math.min(drag.startDay, day); d <= Math.max(drag.startDay, day); d++) {
+        selection.add(state.staff[i].id + ":" + d);
+      }
+    }
+    renderGrid(); renderStamps();
+  }
+}
+
+function typeHours(t) {
+  if (!t || !t.work || !t.time) return 0;
+  const m = String(t.time).match(/(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})/);
+  if (!m) return 0;
+  let start = Number(m[1]) * 60 + Number(m[2]);
+  let end = Number(m[3]) * 60 + Number(m[4]);
+  if (end <= start) end += 24 * 60;
+  return Math.max(0, (end - start - (t.breakMin || 0)) / 60);
+}
+function staffStats() {
+  const days = daysInMonth();
+  return state.staff.map((s) => {
+    let work = 0, off = 0, hours = 0;
+    for (let d = 1; d <= days; d++) {
+      const t = typeById(cellOf(s.id, d));
+      if (t && t.work) { work++; hours += typeHours(t); }
+      else if (t) off++;
+    }
+    // 連勤は前月末・翌月初をまたいでも数える（今月にかかる連勤だけ対象）
+    let run = 0, maxRun = 0, runTouchesMonth = false;
+    for (let offset = -15; offset <= days + 15; offset++) {
+      const date = new Date(view.getFullYear(), view.getMonth(), offset);
+      const t = typeById(cellAtDate(s.id, date));
+      if (t && t.work) {
+        run++;
+        if (offset >= 1 && offset <= days) runTouchesMonth = true;
+        if (runTouchesMonth) maxRun = Math.max(maxRun, run);
+      } else { run = 0; runTouchesMonth = false; }
+    }
+    return { staff: s, work, off, maxRun, hours, pay: s.wage > 0 ? Math.round(hours * s.wage) : 0 };
+  });
+}
+
+function renderSummary() {
+  const stats = staffStats();
+  let html = '<table class="mini"><tr><th>名前</th><th>出勤</th><th>休み</th><th>最大連勤</th><th>勤務時間</th><th>給与概算</th><th>出勤上限</th></tr>';
+  for (const st of stats) {
+    const over = st.staff.max > 0 && st.work > st.staff.max;
+    html += `<tr><td>${esc(st.staff.name)}</td><td class="${over ? "warn" : ""}">${st.work}日</td><td>${st.off}日</td>` +
+      `<td class="${st.maxRun >= 6 ? "warn" : ""}">${st.maxRun}日</td>` +
+      `<td>${st.hours ? st.hours.toFixed(1) + "h" : "-"}</td>` +
+      `<td>${st.staff.wage > 0 ? st.pay.toLocaleString() + "円" : "-"}</td>` +
+      `<td><input type="number" min="0" max="31" style="width:52px" data-max="${st.staff.id}" value="${st.staff.max || 0}" title="0は上限なし"></td></tr>`;
+  }
+  const totalPay = stats.reduce((a, st) => a + st.pay, 0);
+  if (totalPay > 0) html += `<tr><td><b>合計</b></td><td colspan="4"></td><td><b>${totalPay.toLocaleString()}円</b></td><td></td></tr>`;
+  html += "</table>";
+  $("summary").innerHTML = state.staff.length ? html : '<span class="hint">スタッフを追加してください</span>';
+  $("summary").querySelectorAll("[data-max]").forEach((input) => {
+    input.addEventListener("change", () => {
+      const s = state.staff.find((x) => x.id === input.dataset.max);
+      if (s) { snapshot(); s.max = Math.max(0, Number(input.value) || 0); changed(); }
+    });
+  });
+
+  const warns = [];
+  const cnt = counts();
+  for (const t of state.types) {
+    if (!t.work) continue;
+    const shortDays = [];
+    for (let d = 1; d <= daysInMonth(); d++) {
+      const req = requiredFor(t, d);
+      if (req > 0 && (cnt[t.id][d] || 0) < req) shortDays.push(d);
+    }
+    if (shortDays.length) warns.push(`${t.name}が不足: ${shortDays.join(", ")}日`);
+  }
+  for (const pair of state.ngPairs || []) {
+    const a = state.staff.find((x) => x.id === pair[0]);
+    const b = state.staff.find((x) => x.id === pair[1]);
+    if (!a || !b) continue;
+    const bothDays = [];
+    for (let d = 1; d <= daysInMonth(); d++) {
+      const ta = typeById(cellOf(a.id, d)), tb = typeById(cellOf(b.id, d));
+      if (ta && ta.work && tb && tb.work) bothDays.push(d);
+    }
+    if (bothDays.length) warns.push(`${a.name}と${b.name}が同じ日に出勤: ${bothDays.join(", ")}日`);
+  }
+  for (const st of stats) {
+    if (st.maxRun >= 6) warns.push(`${st.staff.name}: ${st.maxRun}連勤になっています`);
+    if (st.staff.max > 0 && st.work > st.staff.max) warns.push(`${st.staff.name}: 出勤${st.work}日で上限${st.staff.max}日を超えています`);
+  }
+  renderNg();
+  $("warnWrap").innerHTML = warns.length
+    ? '<ul id="warnings">' + warns.map((w) => `<li class="warn">${esc(w)}</li>`).join("") + "</ul>"
+    : '<span class="ok">不足・連勤はありません</span>';
+}
+
+function renderTypes() {
+  let html = "";
+  for (const t of state.types) {
+    html += `<tr data-type="${t.id}">` +
+      `<td><input type="text" data-f="name" value="${esc(t.name)}"></td>` +
+      `<td><input type="text" class="short" data-f="short" maxlength="2" value="${esc(t.short)}"></td>` +
+      `<td><input type="text" class="time" data-f="time" value="${esc(t.time)}" placeholder="9:00-17:00"></td>` +
+      `<td><input type="number" data-f="required" min="0" max="99" value="${t.required}"></td>` +
+      `<td><input type="number" data-f="requiredSat" min="0" max="99" placeholder="同じ" value="${t.requiredSat != null ? t.requiredSat : ""}"></td>` +
+      `<td><input type="number" data-f="requiredSun" min="0" max="99" placeholder="同じ" value="${t.requiredSun != null ? t.requiredSun : ""}"></td>` +
+      `<td><input type="number" data-f="breakMin" min="0" max="480" step="15" value="${t.breakMin || 0}"></td>` +
+      `<td><input type="color" data-f="color" value="${esc(t.color)}"></td>` +
+      `<td style="text-align:center"><input type="checkbox" data-f="work" ${t.work ? "checked" : ""}></td>` +
+      `<td><button class="delBtn" data-deltype="${t.id}">×</button></td></tr>`;
+  }
+  $("typeRows").innerHTML = html;
+  $("typeRows").querySelectorAll("tr").forEach((tr) => {
+    const t = typeById(tr.dataset.type);
+    tr.querySelectorAll("[data-f]").forEach((input) => {
+      input.addEventListener("change", () => {
+        snapshot();
+        const f = input.dataset.f;
+        if (f === "work") t.work = input.checked;
+        else if (f === "requiredSat" || f === "requiredSun") {
+          if (input.value === "") delete t[f];
+          else t[f] = Math.max(0, Number(input.value) || 0);
+        }
+        else if (f === "required" || f === "breakMin") t[f] = Math.max(0, Number(input.value) || 0);
+        else t[f] = input.value;
+        changed();
+      });
+    });
+  });
+  $("typeRows").querySelectorAll("[data-deltype]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const t = typeById(btn.dataset.deltype);
+      if (!t || !confirm("区分「" + t.name + "」を削除しますか？入力済みのマスも消えます。")) return;
+      snapshot();
+      state.types = state.types.filter((x) => x.id !== t.id);
+      for (const k in state.months) {
+        for (const sid in state.months[k].cells) {
+          for (const d in state.months[k].cells[sid]) {
+            if (state.months[k].cells[sid][d] === t.id) delete state.months[k].cells[sid][d];
+          }
+        }
+      }
+      if (stamp === t.id) stamp = state.types.length ? state.types[0].id : "erase";
+      changed();
+    });
+  });
+}
+
+function renderTableSelect() {
+  $("tableSelect").innerHTML = root.tables.map((t) =>
+    `<option value="${t.id}"${t.id === root.activeId ? " selected" : ""}>${esc(t.name)}</option>`).join("");
+}
+function render() {
+  renderTableSelect();
+  const label = view.getFullYear() + "年" + (view.getMonth() + 1) + "月";
+  $("monthLabel").textContent = label;
+  $("sheetTitle").textContent = (state.title || "シフト表");
+  $("sheetMonth").textContent = label;
+  document.title = (state.title ? state.title + " " : "") + label + " シフト表";
+  $("legend").innerHTML = state.types.map((t) =>
+    `<span><span class="chip" style="background:${esc(t.color)}">${esc(t.short || t.name.slice(0, 1))}</span>${esc(t.name)}${t.time ? " " + esc(t.time) : ""}</span>`
+  ).join("");
+  const memo = monthData().memo || "";
+  if ($("memo").value !== memo) $("memo").value = memo;
+  $("printMemo").textContent = memo;
+  renderStamps();
+  renderGrid();
+  renderSummary();
+  renderTypes();
+  renderPanels();
+}
+
+function staffOptions(selectedId) {
+  return state.staff.map((s) =>
+    `<option value="${s.id}"${s.id === selectedId ? " selected" : ""}>${esc(s.name)}</option>`).join("");
+}
+function renderPanels() {
+  if (!state.staff.find((s) => s.id === hopeStaffId)) hopeStaffId = state.staff.length ? state.staff[0].id : null;
+  if (!state.types.find((t) => t.id === hopeTypeId)) {
+    const off = state.types.find((t) => !t.work);
+    hopeTypeId = off ? off.id : (state.types.length ? state.types[0].id : null);
+  }
+  if (!state.staff.find((s) => s.id === patternStaffId)) patternStaffId = state.staff.length ? state.staff[0].id : null;
+  $("hopeStaff").innerHTML = staffOptions(hopeStaffId);
+  $("hopeType").innerHTML = state.types.map((t) =>
+    `<option value="${t.id}"${t.id === hopeTypeId ? " selected" : ""}>${esc(t.name)}</option>`).join("");
+  let daysHtml = "";
+  for (let d = 1; d <= daysInMonth(); d++) {
+    const dow = new Date(view.getFullYear(), view.getMonth(), d).getDay();
+    const cls = ["hopeDay", holidayName(d) ? "holiday" : dow === 0 ? "sun" : dow === 6 ? "sat" : "",
+      hopeDays.has(d) ? "picked" : ""].join(" ");
+    daysHtml += `<span class="${cls}" data-hopeday="${d}">${d}<br>${WEEK[dow]}</span>`;
+  }
+  $("hopeDays").innerHTML = daysHtml;
+  $("hopeDays").querySelectorAll("[data-hopeday]").forEach((el) => {
+    el.addEventListener("click", () => {
+      const d = Number(el.dataset.hopeday);
+      if (hopeDays.has(d)) hopeDays.delete(d); else hopeDays.add(d);
+      renderPanels();
+    });
+  });
+  let staffHtml = '<table class="mini"><tr><th>名前</th><th>時給</th><th>出勤上限</th></tr>';
+  for (const s of state.staff) {
+    staffHtml += `<tr><td>${esc(s.name)}</td>` +
+      `<td><input type="number" min="0" step="10" style="width:76px" data-wage="${s.id}" value="${s.wage || 0}" title="0は未設定"></td>` +
+      `<td><input type="number" min="0" max="31" style="width:52px" data-max2="${s.id}" value="${s.max || 0}" title="0は上限なし"></td></tr>`;
+  }
+  staffHtml += "</table>";
+  $("staffTableWrap").innerHTML = state.staff.length ? staffHtml : '<span class="hint">まだ登録がありません</span>';
+  $("staffTableWrap").querySelectorAll("[data-wage]").forEach((input) => {
+    input.addEventListener("change", () => {
+      const s = state.staff.find((x) => x.id === input.dataset.wage);
+      if (s) { snapshot(); s.wage = Math.max(0, Number(input.value) || 0); changed(); }
+    });
+  });
+  $("staffTableWrap").querySelectorAll("[data-max2]").forEach((input) => {
+    input.addEventListener("change", () => {
+      const s = state.staff.find((x) => x.id === input.dataset.max2);
+      if (s) { snapshot(); s.max = Math.max(0, Number(input.value) || 0); changed(); }
+    });
+  });
+  $("patternStaff").innerHTML = staffOptions(patternStaffId);
+  const ps = state.staff.find((s) => s.id === patternStaffId);
+  const order = [1, 2, 3, 4, 5, 6, 0];
+  let patHtml = '<table class="mini"><tr>' + order.map((dow) => `<th>${WEEK[dow]}</th>`).join("") + "</tr><tr>";
+  for (const dow of order) {
+    const cur = ps && ps.pattern ? ps.pattern[dow] : "";
+    patHtml += `<td><select data-pattern="${dow}"><option value="">空欄</option>` +
+      state.types.map((t) => `<option value="${t.id}"${t.id === cur ? " selected" : ""}>${esc(t.name)}</option>`).join("") +
+      "</select></td>";
+  }
+  patHtml += "</tr></table>";
+  $("patternRows").innerHTML = ps ? patHtml : '<span class="hint">スタッフを登録してください</span>';
+  $("patternRows").querySelectorAll("[data-pattern]").forEach((sel) => {
+    sel.addEventListener("change", () => {
+      if (!ps) return;
+      snapshot();
+      if (!ps.pattern) ps.pattern = {};
+      if (sel.value) ps.pattern[sel.dataset.pattern] = sel.value;
+      else delete ps.pattern[sel.dataset.pattern];
+      save();
+    });
+  });
+}
+function applyPattern(s) {
+  if (!s.pattern) return 0;
+  let n = 0;
+  for (let d = 1; d <= daysInMonth(); d++) {
+    const dow = new Date(view.getFullYear(), view.getMonth(), d).getDay();
+    const tid = s.pattern[dow];
+    if (tid && typeById(tid)) { setCell(s.id, d, tid); n++; }
+  }
+  return n;
+}
+function parseHopeText(text) {
+  const results = [];
+  for (const line of String(text).split(/\n/)) {
+    const m = line.match(/^\s*([^:：(（]+?)(?:[(（]([^)）]+)[)）])?\s*[:：]\s*(.+)$/);
+    if (!m) continue;
+    const days = (m[3].match(/\d{1,2}/g) || []).map(Number).filter((d) => d >= 1 && d <= daysInMonth());
+    if (days.length) results.push({ name: m[1].trim(), typeName: (m[2] || "").trim(), days });
+  }
+  return results;
+}
+
+function renderNg() {
+  const opts = state.staff.map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join("");
+  const keepA = $("ngA").value, keepB = $("ngB").value;
+  $("ngA").innerHTML = opts;
+  $("ngB").innerHTML = opts;
+  if (keepA) $("ngA").value = keepA;
+  if (keepB) $("ngB").value = keepB;
+  const pairs = state.ngPairs || [];
+  $("ngList").innerHTML = pairs.length
+    ? pairs.map((pair, i) => {
+        const a = state.staff.find((x) => x.id === pair[0]);
+        const b = state.staff.find((x) => x.id === pair[1]);
+        if (!a || !b) return "";
+        return `<div>${esc(a.name)} と ${esc(b.name)} <button class="delBtn" data-ngdel="${i}">×</button></div>`;
+      }).join("")
+    : '<span class="hint">まだありません</span>';
+  $("ngList").querySelectorAll("[data-ngdel]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      snapshot();
+      state.ngPairs.splice(Number(btn.dataset.ngdel), 1);
+      changed();
+    });
+  });
+}
+
+// ---- 自動作成: 空欄だけを、必要人数・出勤日数の均等・連勤5日までで埋める ----
+function autoFill() {
+  const workTypes = state.types.filter((t) => t.work);
+  const days = daysInMonth();
+  const anyRequired = workTypes.some((t) => {
+    for (let d = 1; d <= days; d++) if (requiredFor(t, d) > 0) return true;
+    return false;
+  });
+  if (!anyRequired) { alert("区分設定で、必要人数を1以上にしてください。"); return; }
+  if (!state.staff.length) { alert("スタッフを追加してください。"); return; }
+  snapshot();
+  const workCount = {};
+  for (const s of state.staff) {
+    workCount[s.id] = 0;
+    for (let d = 1; d <= days; d++) {
+      const t = typeById(cellOf(s.id, d));
+      if (t && t.work) workCount[s.id]++;
+    }
+  }
+  // その日に入れた場合の連勤数。前後の入力済み出勤も数える
+  // (前だけ見ると、後ろの出勤とつながって6連勤になる)
+  const runIfAssigned = (sid, day) => {
+    let n = 1;
+    for (let offset = day - 1; offset >= day - 15; offset--) {
+      const date = new Date(view.getFullYear(), view.getMonth(), offset);
+      const t = typeById(cellAtDate(sid, date));
+      if (t && t.work) n++; else break;
+    }
+    for (let offset = day + 1; offset <= day + 15; offset++) {
+      const date = new Date(view.getFullYear(), view.getMonth(), offset);
+      const t = typeById(cellAtDate(sid, date));
+      if (t && t.work) n++; else break;
+    }
+    return n;
+  };
+  let shortage = 0;
+  for (let d = 1; d <= days; d++) {
+    for (const t of workTypes) {
+      const req = requiredFor(t, d);
+      if (req <= 0) continue;
+      let have = state.staff.filter((s) => cellOf(s.id, d) === t.id).length;
+      while (have < req) {
+        const candidates = state.staff
+          .filter((s) => !cellOf(s.id, d) && runIfAssigned(s.id, d) <= 5 &&
+            !(s.max > 0 && workCount[s.id] >= s.max) &&
+            !ngPartners(s.id).some((pid) => {
+              const pt = typeById(cellOf(pid, d));
+              return pt && pt.work;
+            }))
+          .sort((a, b) => workCount[a.id] - workCount[b.id] ||
+            runIfAssigned(a.id, d) - runIfAssigned(b.id, d));
+        if (!candidates.length) { shortage += req - have; break; }
+        const pick = candidates[0];
+        setCell(pick.id, d, t.id);
+        workCount[pick.id]++;
+        have++;
+      }
+    }
+  }
+  changed();
+  if (shortage > 0) {
+    alert("自動作成しましたが、条件を満たせるスタッフがいないため " + shortage + " 人分は不足しています。\n不足の日は表の下に赤く表示されます。");
+  }
+}
+
+// ---- 出力 ----
+function download(name, blob) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+}
+function exportCsv() {
+  const days = daysInMonth();
+  const rows = [];
+  const head = ["名前"];
+  for (let d = 1; d <= days; d++) {
+    head.push(d + "(" + WEEK[new Date(view.getFullYear(), view.getMonth(), d).getDay()] + ")");
+  }
+  rows.push(head);
+  for (const s of state.staff) {
+    const row = [s.name];
+    for (let d = 1; d <= days; d++) {
+      const t = typeById(cellOf(s.id, d));
+      row.push(t ? t.name : "");
+    }
+    rows.push(row);
+  }
+  const csv = rows.map((r) => r.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(",")).join("\r\n");
+  download("シフト表_" + monthKey() + ".csv", new Blob(["\ufeff" + csv], { type: "text/csv" }));
+}
+function exportPng() {
+  const days = daysInMonth();
+  const nameW = 130, cellW = 36, headH = 44, rowH = 32, titleH = 56;
+  const countTypes = state.types.filter((t) => t.work);
+  const legendH = 30;
+  const memoLines = (monthData().memo || "").split("\n").filter((l) => l.trim());
+  const memoH = memoLines.length ? memoLines.length * 20 + 12 : 0;
+  const W = nameW + cellW * days + 2;
+  const H = titleH + headH + rowH * (state.staff.length + countTypes.length) + legendH + memoH + 8;
+  const scale = 2;
+  const canvas = document.createElement("canvas");
+  canvas.width = W * scale; canvas.height = H * scale;
+  const ctx = canvas.getContext("2d");
+  ctx.scale(scale, scale);
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "#222"; ctx.textBaseline = "middle";
+  ctx.font = "bold 20px 'Yu Gothic UI', sans-serif"; ctx.textAlign = "left";
+  ctx.fillText(state.title || "シフト表", 4, 22);
+  ctx.font = "16px 'Yu Gothic UI', sans-serif";
+  ctx.fillText(view.getFullYear() + "年" + (view.getMonth() + 1) + "月", 4, 44);
+  const top = titleH;
+  const drawCell = (x, y, w, h, fill) => {
+    if (fill) { ctx.fillStyle = fill; ctx.fillRect(x, y, w, h); }
+    ctx.strokeStyle = "#bbb"; ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  };
+  ctx.fillStyle = "#e9edf3"; ctx.fillRect(0, top, W, headH);
+  ctx.fillStyle = "#222"; ctx.font = "bold 13px 'Yu Gothic UI', sans-serif"; ctx.textAlign = "left";
+  ctx.fillText("名前", 6, top + headH / 2);
+  drawCell(0, top, nameW, headH);
+  ctx.textAlign = "center";
+  for (let d = 1; d <= days; d++) {
+    const dow = new Date(view.getFullYear(), view.getMonth(), d).getDay();
+    const x = nameW + cellW * (d - 1);
+    drawCell(x, top, cellW, headH);
+    ctx.fillStyle = holidayName(d) || dow === 0 ? "#b02a2a" : dow === 6 ? "#2456a6" : "#222";
+    ctx.fillText(String(d), x + cellW / 2, top + 13);
+    ctx.fillText(WEEK[dow], x + cellW / 2, top + 31);
+  }
+  let y = top + headH;
+  ctx.font = "13px 'Yu Gothic UI', sans-serif";
+  for (const s of state.staff) {
+    ctx.fillStyle = "#f7f7f7"; ctx.fillRect(0, y, nameW, rowH);
+    drawCell(0, y, nameW, rowH);
+    ctx.fillStyle = "#222"; ctx.textAlign = "left";
+    ctx.fillText(s.name, 6, y + rowH / 2, nameW - 10);
+    ctx.textAlign = "center"; ctx.font = "bold 14px 'Yu Gothic UI', sans-serif";
+    for (let d = 1; d <= days; d++) {
+      const x = nameW + cellW * (d - 1);
+      const dow = new Date(view.getFullYear(), view.getMonth(), d).getDay();
+      const t = typeById(cellOf(s.id, d));
+      drawCell(x, y, cellW, rowH, t ? t.color : holidayName(d) || dow === 0 ? "#fdf3f3" : dow === 6 ? "#f2f6fc" : null);
+      if (t) { ctx.fillStyle = "#222"; ctx.fillText(t.short || t.name.slice(0, 1), x + cellW / 2, y + rowH / 2); }
+    }
+    ctx.font = "13px 'Yu Gothic UI', sans-serif";
+    y += rowH;
+  }
+  const cnt = counts();
+  ctx.font = "12px 'Yu Gothic UI', sans-serif";
+  for (const t of countTypes) {
+    ctx.fillStyle = "#fafafa"; ctx.fillRect(0, y, W, rowH);
+    drawCell(0, y, nameW, rowH);
+    ctx.fillStyle = "#555"; ctx.textAlign = "left";
+    ctx.fillText(t.name + "の人数", 6, y + rowH / 2, nameW - 10);
+    ctx.textAlign = "center";
+    for (let d = 1; d <= days; d++) {
+      const x = nameW + cellW * (d - 1);
+      const n = cnt[t.id][d] || 0;
+      const req = requiredFor(t, d);
+      const short = req > 0 && n < req;
+      drawCell(x, y, cellW, rowH, short ? "#fbe4e4" : null);
+      ctx.fillStyle = short ? "#b02a2a" : "#333";
+      ctx.fillText(n + (req > 0 ? "/" + req : ""), x + cellW / 2, y + rowH / 2);
+    }
+    y += rowH;
+  }
+  let lx = 4;
+  ctx.textAlign = "left"; ctx.font = "12px 'Yu Gothic UI', sans-serif";
+  for (const t of state.types) {
+    const label = t.name + (t.time ? " " + t.time : "");
+    drawCell(lx, y + 6, 20, 18, t.color);
+    ctx.fillStyle = "#222"; ctx.textAlign = "center";
+    ctx.fillText(t.short || t.name.slice(0, 1), lx + 10, y + 15);
+    ctx.textAlign = "left";
+    ctx.fillText(label, lx + 24, y + 15);
+    lx += 24 + ctx.measureText(label).width + 18;
+  }
+  y += legendH;
+  ctx.font = "13px 'Yu Gothic UI', sans-serif"; ctx.fillStyle = "#222";
+  for (const line of memoLines) { ctx.fillText(line, 4, y + 10); y += 20; }
+  canvas.toBlob((blob) => download("シフト表_" + monthKey() + ".png", blob), "image/png");
+}
+
+// ---- 操作 ----
+$("prevMonth").addEventListener("click", () => { view.setMonth(view.getMonth() - 1); render(); });
+$("nextMonth").addEventListener("click", () => { view.setMonth(view.getMonth() + 1); render(); });
+$("thisMonth").addEventListener("click", () => { view = new Date(); view.setDate(1); render(); });
+$("titleInput").addEventListener("change", (e) => { snapshot(); state.title = e.target.value.trim(); changed(); });
+$("memo").addEventListener("change", (e) => { monthData().memo = e.target.value; $("printMemo").textContent = e.target.value; save(); });
+$("addStaff").addEventListener("click", addStaff);
+$("newStaff").addEventListener("keydown", (e) => { if (e.key === "Enter") addStaff(); });
+function addStaff() {
+  const name = $("newStaff").value.trim();
+  if (!name) return;
+  snapshot();
+  state.staff.push({ id: uid(), name });
+  $("newStaff").value = "";
+  changed();
+}
+$("addType").addEventListener("click", () => {
+  snapshot();
+  state.types.push({ id: uid(), name: "新しい区分", short: "新", time: "", color: "#e8e4f5", required: 0, work: true });
+  changed();
+});
+document.querySelectorAll("[data-panel]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const panel = $(btn.dataset.panel);
+    const wasOpen = panel.classList.contains("open");
+    document.querySelectorAll(".panel").forEach((el) => el.classList.remove("open"));
+    document.querySelectorAll("[data-panel]").forEach((el) => el.classList.remove("active"));
+    if (!wasOpen) {
+      panel.classList.add("open"); btn.classList.add("active");
+      if (btn.dataset.panel === "sharePanel") refreshShare();
+      if (btn.dataset.panel === "aboutPanel") refreshAbout();
+    }
+  });
+});
+$("modeBtn").addEventListener("click", () => {
+  selectMode = !selectMode;
+  $("modeBtn").classList.toggle("active", selectMode);
+  if (!selectMode) { selection.clear(); renderGrid(); renderStamps(); }
+});
+document.addEventListener("mouseup", () => { drag = null; });
+$("hopeStaff").addEventListener("change", (e) => { hopeStaffId = e.target.value; });
+$("hopeType").addEventListener("change", (e) => { hopeTypeId = e.target.value; });
+$("hopeClear").addEventListener("click", () => { hopeDays.clear(); renderPanels(); });
+$("hopeApply").addEventListener("click", () => {
+  if (!hopeStaffId || !hopeTypeId || !hopeDays.size) { alert("スタッフ・区分・日付を選んでください。"); return; }
+  snapshot();
+  for (const d of hopeDays) setCell(hopeStaffId, d, hopeTypeId);
+  hopeDays.clear();
+  changed();
+});
+$("hopeImport").addEventListener("click", () => {
+  const rows = parseHopeText($("hopeText").value);
+  if (!rows.length) { $("hopeResult").textContent = "読み取れませんでした。形式を確認してください。"; return; }
+  snapshot();
+  let added = 0, applied = 0;
+  const off = state.types.find((t) => !t.work);
+  for (const row of rows) {
+    let staff = state.staff.find((x) => x.name === row.name);
+    if (!staff) { staff = { id: uid(), name: row.name }; state.staff.push(staff); added++; }
+    const type = state.types.find((t) => t.name === row.typeName) || off || state.types[0];
+    if (!type) continue;
+    for (const d of row.days) { setCell(staff.id, d, type.id); applied++; }
+  }
+  $("hopeText").value = "";
+  $("hopeResult").textContent = applied + "マス反映" + (added ? "、" + added + "人を新規登録" : "") + "しました。";
+  changed();
+});
+$("bulkAdd").addEventListener("click", () => {
+  const names = $("bulkNames").value.split(/[\n,、]+/).map((n) => n.trim()).filter(Boolean);
+  if (!names.length) return;
+  snapshot();
+  let added = 0;
+  for (const name of names) {
+    if (!state.staff.find((x) => x.name === name)) { state.staff.push({ id: uid(), name }); added++; }
+  }
+  $("bulkNames").value = "";
+  $("bulkResult").textContent = added + "人を登録しました" + (added < names.length ? "（登録済みは飛ばしました）" : "") + "。";
+  changed();
+});
+$("patternStaff").addEventListener("change", (e) => { patternStaffId = e.target.value; renderPanels(); });
+$("patternApplyOne").addEventListener("click", () => {
+  const s = state.staff.find((x) => x.id === patternStaffId);
+  if (!s) return;
+  snapshot();
+  applyPattern(s);
+  changed();
+});
+$("patternApplyAll").addEventListener("click", () => {
+  snapshot();
+  for (const s of state.staff) applyPattern(s);
+  changed();
+});
+$("autoBtn").addEventListener("click", autoFill);
+$("ngAdd").addEventListener("click", () => {
+  const a = $("ngA").value, b = $("ngB").value;
+  if (!a || !b) { alert("スタッフを2人以上登録してください。"); return; }
+  if (a === b) { alert("違う2人を選んでください。"); return; }
+  if (!state.ngPairs) state.ngPairs = [];
+  if (state.ngPairs.some((pair) =>
+    (pair[0] === a && pair[1] === b) || (pair[0] === b && pair[1] === a))) {
+    alert("その組み合わせは登録済みです。");
+    return;
+  }
+  snapshot();
+  state.ngPairs.push([a, b]);
+  changed();
+});
+$("pngBtn").addEventListener("click", exportPng);
+$("csvBtn").addEventListener("click", exportCsv);
+$("printBtn").addEventListener("click", () => window.print());
+$("undoBtn").addEventListener("click", undo);
+$("redoBtn").addEventListener("click", redo);
+function undo() {
+  const prev = undoStack.pop();
+  if (!prev) return;
+  redoStack.push(JSON.stringify(state));
+  state = JSON.parse(prev);
+  $("titleInput").value = state.title || "";
+  render(); save();
+}
+function redo() {
+  const next = redoStack.pop();
+  if (!next) return;
+  undoStack.push(JSON.stringify(state));
+  state = JSON.parse(next);
+  $("titleInput").value = state.title || "";
+  render(); save();
+}
+$("copyPrevBtn").addEventListener("click", () => {
+  const prev = new Date(view.getFullYear(), view.getMonth() - 1, 1);
+  const prevKey = prev.getFullYear() + "-" + String(prev.getMonth() + 1).padStart(2, "0");
+  const prevData = state.months[prevKey];
+  if (!prevData || !Object.keys(prevData.cells).length) { alert("前月のデータがありません。"); return; }
+  if (Object.keys(monthData().cells).length && !confirm("今月の入力を前月の内容で上書きしますか？")) return;
+  snapshot();
+  const days = daysInMonth();
+  const cells = {};
+  for (const sid in prevData.cells) {
+    cells[sid] = {};
+    for (const d in prevData.cells[sid]) {
+      if (Number(d) <= days) cells[sid][d] = prevData.cells[sid][d];
+    }
+  }
+  monthData().cells = cells;
+  changed();
+});
+document.addEventListener("keydown", (e) => {
+  const tag = (e.target.tagName || "").toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); redo(); return; }
+  if (tag === "input" || tag === "textarea" || tag === "select") return;
+  if (e.key === "Escape" && selection.size) { selection.clear(); renderGrid(); renderStamps(); return; }
+  if ((e.key === "Delete" || e.key === "Backspace") && selection.size) {
+    e.preventDefault();
+    snapshot();
+    for (const key of selection) {
+      const [sid, day] = key.split(":");
+      setCell(sid, Number(day), null);
+    }
+    selection.clear();
+    changed();
+    return;
+  }
+  if (/^[1-9]$/.test(e.key)) {
+    const t = state.types[Number(e.key) - 1];
+    if (t) { stamp = t.id; renderStamps(); }
+    return;
+  }
+  if (!state.staff.length) return;
+  if (!focusCell) focusCell = { sid: state.staff[0].id, day: 1 };
+  const idx = state.staff.findIndex((x) => x.id === focusCell.sid);
+  if (idx < 0) { focusCell = { sid: state.staff[0].id, day: 1 }; renderGrid(); return; }
+  const move = (di, dd) => {
+    const ni = Math.min(state.staff.length - 1, Math.max(0, idx + di));
+    const nd = Math.min(daysInMonth(), Math.max(1, focusCell.day + dd));
+    focusCell = { sid: state.staff[ni].id, day: nd };
+    renderGrid();
+    const el = document.querySelector(`[data-cell="${focusCell.sid}:${focusCell.day}"]`);
+    if (el && el.scrollIntoView) el.scrollIntoView({ block: "nearest", inline: "nearest" });
+  };
+  if (e.key === "ArrowLeft") { e.preventDefault(); move(0, -1); }
+  else if (e.key === "ArrowRight") { e.preventDefault(); move(0, 1); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); move(-1, 0); }
+  else if (e.key === "ArrowDown") { e.preventDefault(); move(1, 0); }
+  else if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    snapshot();
+    setCell(focusCell.sid, focusCell.day, stamp === "erase" ? null : stamp);
+    renderGrid(); renderSummary(); save();
+    move(0, 1);
+  } else if (e.key === "Delete" || e.key === "Backspace") {
+    e.preventDefault();
+    snapshot();
+    setCell(focusCell.sid, focusCell.day, null);
+    renderGrid(); renderSummary(); save();
+  }
+});
+$("exportBtn").addEventListener("click", () => {
+  download("シフト表_バックアップ.json", new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }));
+});
+$("importBtn").addEventListener("click", () => $("importFile").click());
+$("importFile").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (!data.staff || !data.types) throw new Error();
+    snapshot();
+    state = data;
+    $("titleInput").value = state.title || "";
+    changed();
+  } catch (err) { alert("読み込めませんでした。"); }
+  e.target.value = "";
+});
+$("quitBtn").addEventListener("click", async () => {
+  if (!confirm("終了しますか？")) return;
+  try { await fetch("/api/quit", { method: "POST" }); } catch (e) {}
+  document.body.innerHTML = '<p style="padding:24px;">終了しました。このタブを閉じてください。</p>';
+});
+
+function switchTable(id) {
+  syncRoot();
+  root.activeId = id;
+  state = activeTable().data;
+  undoStack = []; redoStack = []; selection.clear(); focusCell = null; hopeDays.clear();
+  stamp = state.types.length ? state.types[0].id : "erase";
+  $("titleInput").value = state.title || "";
+  render(); save();
+}
+$("tableSelect").addEventListener("change", (e) => switchTable(e.target.value));
+$("newTableBtn").addEventListener("click", () => {
+  const name = prompt("新しいシフト表の名前", "シフト表" + (root.tables.length + 1));
+  if (!name || !name.trim()) return;
+  syncRoot();
+  const table = { id: uid(), name: name.trim(), data: defaultState() };
+  root.tables.push(table);
+  switchTable(table.id);
+});
+$("renameTableBtn").addEventListener("click", () => {
+  const table = activeTable();
+  const name = prompt("シフト表の名前", table.name);
+  if (!name || !name.trim()) return;
+  table.name = name.trim();
+  render(); save();
+});
+$("deleteTableBtn").addEventListener("click", () => {
+  if (root.tables.length <= 1) { alert("最後の1つは削除できません。"); return; }
+  const table = activeTable();
+  if (!confirm("シフト表「" + table.name + "」を削除しますか？")) return;
+  root.tables = root.tables.filter((t) => t.id !== table.id);
+  switchTable(root.tables[0].id);
+});
+
+async function refreshShare() {
+  try {
+    const r = await fetch("/api/lan/status");
+    if (!r.ok) return;
+    const st = await r.json();
+    $("lanUrls").innerHTML = st.running
+      ? "共有中。相手のブラウザで開いてもらうURL:<br>" +
+        st.urls.map((u) => `<a href="${esc(u)}" target="_blank">${esc(u)}</a>`).join("<br>")
+      : "停止中です。開始すると、相手のスマホやPCのブラウザで開けるURLが出ます。";
+    if (st.sharedName) $("shareFileState").textContent = "共有中: " + st.sharedName;
+    $("inboxList").innerHTML = st.inbox.length
+      ? st.inbox.map((f) =>
+          `<div>${esc(f.name)} <span class="hint">${esc(f.time)} / ${Math.ceil(f.size / 1024)}KB</span> ` +
+          `<button data-inbox="${esc(f.name)}">データとして読み込む</button></div>`).join("")
+      : "まだありません";
+    $("inboxList").querySelectorAll("[data-inbox]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        if (!confirm("受信ファイル「" + btn.dataset.inbox + "」を読み込みますか？現在の全データが置き換わります。")) return;
+        const res = await fetch("/api/inbox/apply", {
+          method: "POST", body: JSON.stringify({ name: btn.dataset.inbox }),
+        });
+        if (!res.ok) { alert("読み込める形式ではありませんでした。"); return; }
+        applyImported(await res.json());
+      });
+    });
+  } catch (e) {}
+}
+function applyImported(payload) {
+  snapshot();
+  root = wrapPayload(payload);
+  state = activeTable().data;
+  undoStack = []; redoStack = []; selection.clear(); focusCell = null;
+  stamp = state.types.length ? state.types[0].id : "erase";
+  $("titleInput").value = state.title || "";
+  render(); save();
+}
+$("lanStart").addEventListener("click", async () => {
+  const r = await fetch("/api/lan/start", { method: "POST" });
+  if (!r.ok) { alert("共有を開始できませんでした。"); return; }
+  refreshShare();
+});
+$("lanStop").addEventListener("click", async () => {
+  await fetch("/api/lan/stop", { method: "POST" }).catch(() => {});
+  refreshShare();
+});
+$("shareFile").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const r = await fetch("/api/share/file", {
+    method: "POST", body: file,
+    headers: { "X-Filename": encodeURIComponent(file.name) },
+  });
+  $("shareFileState").textContent = r.ok ? "共有中: " + file.name : "共有できませんでした";
+  refreshShare();
+});
+$("exportShiftBtn").addEventListener("click", () => {
+  save();
+  setTimeout(() => {
+    const a = document.createElement("a");
+    a.href = "/api/export";
+    a.download = "shift-data.shift";
+    a.click();
+  }, 700);
+});
+$("importShiftBtn").addEventListener("click", () => $("importShiftFile").click());
+$("importShiftFile").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  if (!confirm("ファイル「" + file.name + "」を読み込みますか？現在の全データが置き換わります。")) return;
+  let r = await fetch("/api/import", { method: "POST", body: file });
+  if (r.status === 401) {
+    const password = prompt("このファイルにはパスワードがかかっています。パスワードを入力してください。");
+    if (!password) return;
+    r = await fetch("/api/import", {
+      method: "POST", body: file, headers: { "X-Password": password },
+    });
+  }
+  if (!r.ok) { alert("読み込めませんでした。パスワードが違うか、形式が違います。"); return; }
+  applyImported(await r.json());
+});
+setInterval(() => {
+  if ($("sharePanel").classList.contains("open")) refreshShare();
+}, 5000);
+
+async function tryUnlock() {
+  const password = $("lockPassword").value;
+  if (!password) return;
+  $("unlockBtn").disabled = true;
+  $("lockError").textContent = "";
+  try {
+    const r = await fetch("/api/unlock", {
+      method: "POST", body: JSON.stringify({ password }),
+      headers: { "Content-Type": "application/json" },
+    });
+    if (!r.ok) {
+      $("lockError").textContent = "パスワードが違います";
+      $("lockPassword").select();
+      return;
+    }
+    $("lockPassword").value = "";
+    $("lockOverlay").classList.remove("open");
+    root = null;
+    await loadData(null);
+  } catch (e) {
+    $("lockError").textContent = "通信エラー";
+  } finally {
+    $("unlockBtn").disabled = false;
+  }
+}
+$("unlockBtn").addEventListener("click", tryUnlock);
+$("lockPassword").addEventListener("keydown", (e) => { if (e.key === "Enter") tryUnlock(); });
+$("setPasswordBtn").addEventListener("click", async () => {
+  const pw1 = $("newPassword").value, pw2 = $("newPassword2").value;
+  if (pw1.length < 4) { alert("パスワードは4文字以上にしてください。"); return; }
+  if (pw1 !== pw2) { alert("2つのパスワードが一致しません。"); return; }
+  if (!confirm("パスワードを設定します。忘れるとデータは開けなくなります。よろしいですか？")) return;
+  save();
+  await new Promise((resolve) => setTimeout(resolve, 800));
+  const r = await fetch("/api/password", {
+    method: "POST", body: JSON.stringify({ password: pw1 }),
+    headers: { "Content-Type": "application/json" },
+  });
+  if (!r.ok) { alert("設定できませんでした。"); return; }
+  $("newPassword").value = ""; $("newPassword2").value = "";
+  save();
+  refreshPasswordState();
+  alert("パスワードを設定しました。次回起動時から入力が必要になります。");
+});
+$("removePasswordBtn").addEventListener("click", async () => {
+  if (!confirm("パスワードを解除しますか？")) return;
+  const r = await fetch("/api/password/remove", { method: "POST" });
+  if (!r.ok) { alert("解除できませんでした。"); return; }
+  save();
+  refreshPasswordState();
+});
+$("lockNowBtn").addEventListener("click", async () => {
+  save();
+  await new Promise((resolve) => setTimeout(resolve, 800));
+  await fetch("/api/lock", { method: "POST" }).catch(() => {});
+  root = null;
+  $("lockOverlay").classList.add("open");
+  $("lockPassword").focus();
+});
+
+async function refreshAbout() {
+  try {
+    const r = await fetch("/api/about");
+    if (!r.ok) return;
+    const about = await r.json();
+    $("aboutVersion").textContent = about.version;
+    $("aboutHash").textContent = about.sha256 || "-";
+  } catch (e) {}
+}
+
+load();
+</script>
+</body>
+</html>
