@@ -241,7 +241,10 @@
         <div class="hint" style="margin-top:4px;">1行に1人。カンマ区切りでも可。登録済みの名前は飛ばします。</div>
         <div id="bulkResult" class="hint" style="margin-top:4px;"></div>
       </div>
-      <div id="staffTableWrap"></div>
+      <div>
+        <div id="staffTableWrap"></div>
+        <div id="paySettings" style="margin-top:10px;"></div>
+      </div>
       <div>
         <div style="font-weight:bold; margin-bottom:6px;">同じ日にしない組み合わせ</div>
         <select id="ngA"></select>
@@ -704,16 +707,54 @@ function typeHours(t) {
   if (end <= start) end += 24 * 60;
   return Math.max(0, (end - start - (t.breakMin || 0)) / 60);
 }
+function paySettings() {
+  const d = { nightRate: 25, otRate: 25, deductRate: 0 };
+  return Object.assign(d, state.paySettings || {});
+}
+function typePayMinutes(t) {
+  if (!t || !t.work || !t.time) return { paid: 0, night: 0 };
+  const m = String(t.time).match(/(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})/);
+  if (!m) return { paid: 0, night: 0 };
+  let start = Number(m[1]) * 60 + Number(m[2]);
+  let end = Number(m[3]) * 60 + Number(m[4]);
+  if (end <= start) end += 24 * 60;
+  const span = end - start;
+  const paid = Math.max(0, span - (t.breakMin || 0));
+  let night = 0;
+  for (const [a, b] of [[0, 300], [1320, 1740], [2760, 3180]]) {
+    night += Math.max(0, Math.min(end, b) - Math.max(start, a));
+  }
+  // 休憩の時間帯が分からないため、深夜分は勤務時間の割合で按分する
+  if (span > 0) night = night * paid / span;
+  return { paid, night };
+}
 function staffStats() {
   const days = daysInMonth();
+  const ps = paySettings();
   return state.staff.map((s) => {
-    let work = 0, off = 0, hours = 0;
-    for (let d = 1; d <= days; d++) {
-      const t = typeById(cellOf(s.id, d));
-      if (t && t.work) { work++; hours += typeHours(t); }
-      else if (t) off++;
+    let work = 0, off = 0, hours = 0, nightHours = 0, otHours = 0;
+    // 週40時間超の残業は、月をまたぐ週も数えるため週の頭から処理する
+    const first = new Date(view.getFullYear(), view.getMonth(), 1);
+    const rangeStart = new Date(first); rangeStart.setDate(1 - first.getDay());
+    let weekKey = "", weekNonOt = 0;
+    for (let date = new Date(rangeStart); date <= new Date(view.getFullYear(), view.getMonth(), days); date.setDate(date.getDate() + 1)) {
+      const inMonth = date.getMonth() === view.getMonth() && date.getFullYear() === view.getFullYear();
+      const wk = date.getFullYear() + "/" + date.getMonth() + "/" + (date.getDate() - date.getDay());
+      if (wk !== weekKey) { weekKey = wk; weekNonOt = 0; }
+      const t = typeById(cellAtDate(s.id, date));
+      if (!t || !t.work) { if (inMonth && t) off++; continue; }
+      const pm = typePayMinutes(t);
+      const dayHours = pm.paid / 60;
+      const dailyOt = Math.max(0, dayHours - 8);
+      const nonOt = dayHours - dailyOt;
+      const weeklyOt = Math.max(0, weekNonOt + nonOt - 40) - Math.max(0, weekNonOt - 40);
+      weekNonOt += nonOt;
+      if (!inMonth) continue;
+      work++;
+      hours += dayHours;
+      nightHours += pm.night / 60;
+      otHours += dailyOt + weeklyOt;
     }
-    // 連勤は前月末・翌月初をまたいでも数える（今月にかかる連勤だけ対象）
     let run = 0, maxRun = 0, runTouchesMonth = false;
     for (let offset = -15; offset <= days + 15; offset++) {
       const date = new Date(view.getFullYear(), view.getMonth(), offset);
@@ -724,23 +765,32 @@ function staffStats() {
         if (runTouchesMonth) maxRun = Math.max(maxRun, run);
       } else { run = 0; runTouchesMonth = false; }
     }
-    return { staff: s, work, off, maxRun, hours, pay: s.wage > 0 ? Math.round(hours * s.wage) : 0 };
+    const wagePart = s.wage > 0 ? s.wage * (hours + nightHours * ps.nightRate / 100 + otHours * ps.otRate / 100) : 0;
+    const fare = (s.fare || 0) * work;
+    const pay = Math.round(wagePart + fare);
+    const net = Math.round(wagePart * (1 - ps.deductRate / 100) + fare);
+    return { staff: s, work, off, maxRun, hours, nightHours, otHours, fare, pay, net };
   });
 }
 
 function renderSummary() {
   const stats = staffStats();
-  let html = '<table class="mini"><tr><th>名前</th><th>出勤</th><th>休み</th><th>最大連勤</th><th>勤務時間</th><th>給与概算</th><th>出勤上限</th></tr>';
+  const ps = paySettings();
+  let html = '<table class="mini"><tr><th>名前</th><th>出勤</th><th>休み</th><th>最大連勤</th><th>勤務時間</th><th>給与概算</th>' +
+    (ps.deductRate > 0 ? '<th>手取り概算</th>' : '') + '<th>出勤上限</th></tr>';
   for (const st of stats) {
     const over = st.staff.max > 0 && st.work > st.staff.max;
     html += `<tr><td>${esc(st.staff.name)}</td><td class="${over ? "warn" : ""}">${st.work}日</td><td>${st.off}日</td>` +
       `<td class="${st.maxRun >= 6 ? "warn" : ""}">${st.maxRun}日</td>` +
       `<td>${st.hours ? st.hours.toFixed(1) + "h" : "-"}</td>` +
-      `<td>${st.staff.wage > 0 ? st.pay.toLocaleString() + "円" : "-"}</td>` +
+      `<td title="深夜${st.nightHours.toFixed(1)}h・残業${st.otHours.toFixed(1)}h・交通費${st.fare.toLocaleString()}円">${(st.staff.wage > 0 || st.fare > 0) ? st.pay.toLocaleString() + "円" : "-"}</td>` +
+      (ps.deductRate > 0 ? `<td>${(st.staff.wage > 0 || st.fare > 0) ? st.net.toLocaleString() + "円" : "-"}</td>` : '') +
       `<td><input type="number" min="0" max="31" style="width:52px" data-max="${st.staff.id}" value="${st.staff.max || 0}" title="0は上限なし"></td></tr>`;
   }
   const totalPay = stats.reduce((a, st) => a + st.pay, 0);
-  if (totalPay > 0) html += `<tr><td><b>合計</b></td><td colspan="4"></td><td><b>${totalPay.toLocaleString()}円</b></td><td></td></tr>`;
+  const totalNet = stats.reduce((a, st) => a + st.net, 0);
+  if (totalPay > 0) html += `<tr><td><b>合計</b></td><td colspan="4"></td><td><b>${totalPay.toLocaleString()}円</b></td>` +
+    (ps.deductRate > 0 ? `<td><b>${totalNet.toLocaleString()}円</b></td>` : '') + `<td></td></tr>`;
   html += "</table>";
   $("summary").innerHTML = state.staff.length ? html : '<span class="hint">スタッフを追加してください</span>';
   $("summary").querySelectorAll("[data-max]").forEach((input) => {
@@ -887,10 +937,11 @@ function renderPanels() {
       renderPanels();
     });
   });
-  let staffHtml = '<table class="mini"><tr><th>名前</th><th>時給</th><th>出勤上限</th></tr>';
+  let staffHtml = '<table class="mini"><tr><th>名前</th><th>時給</th><th>交通費/日</th><th>出勤上限</th></tr>';
   for (const s of state.staff) {
     staffHtml += `<tr><td>${esc(s.name)}</td>` +
       `<td><input type="number" min="0" step="10" style="width:76px" data-wage="${s.id}" value="${s.wage || 0}" title="0は未設定"></td>` +
+      `<td><input type="number" min="0" step="10" style="width:76px" data-fare="${s.id}" value="${s.fare || 0}" title="0はなし"></td>` +
       `<td><input type="number" min="0" max="31" style="width:52px" data-max2="${s.id}" value="${s.max || 0}" title="0は上限なし"></td></tr>`;
   }
   staffHtml += "</table>";
@@ -901,10 +952,31 @@ function renderPanels() {
       if (s) { snapshot(); s.wage = Math.max(0, Number(input.value) || 0); changed(); }
     });
   });
+  $("staffTableWrap").querySelectorAll("[data-fare]").forEach((input) => {
+    input.addEventListener("change", () => {
+      const s = state.staff.find((x) => x.id === input.dataset.fare);
+      if (s) { snapshot(); s.fare = Math.max(0, Number(input.value) || 0); changed(); }
+    });
+  });
   $("staffTableWrap").querySelectorAll("[data-max2]").forEach((input) => {
     input.addEventListener("change", () => {
       const s = state.staff.find((x) => x.id === input.dataset.max2);
       if (s) { snapshot(); s.max = Math.max(0, Number(input.value) || 0); changed(); }
+    });
+  });
+  const payCfg = paySettings();
+  $("paySettings").innerHTML =
+    '<div style="font-weight:bold; margin-bottom:6px;">給与計算の設定</div>' +
+    `<label>深夜割増 <input type="number" min="0" max="200" style="width:56px" data-pay="nightRate" value="${payCfg.nightRate}">%</label> ` +
+    `<label>残業割増 <input type="number" min="0" max="200" style="width:56px" data-pay="otRate" value="${payCfg.otRate}">%</label> ` +
+    `<label>控除率 <input type="number" min="0" max="90" style="width:56px" data-pay="deductRate" value="${payCfg.deductRate}">%</label>` +
+    '<div class="hint" style="margin-top:4px;">法定の割増は深夜（22時〜5時）・残業（1日8時間、週40時間超）とも25%。控除率は税金・社会保険の目安で、0なら手取りは表示しません。給与は概算です。</div>';
+  $("paySettings").querySelectorAll("[data-pay]").forEach((input) => {
+    input.addEventListener("change", () => {
+      snapshot();
+      if (!state.paySettings) state.paySettings = {};
+      state.paySettings[input.dataset.pay] = Math.max(0, Number(input.value) || 0);
+      changed();
     });
   });
   $("patternStaff").innerHTML = staffOptions(patternStaffId);
