@@ -6,7 +6,7 @@
 
 ## ダウンロード
 
-[Releases](https://github.com/kai-0942/shift-tool/releases) から最新の `シフト表.exe` をダウンロードして、ダブルクリックで起動してください。インストールは不要です。
+[Releases](https://github.com/kai-0942/shift-tool/releases) から最新の `default.exe` をダウンロードして、ダブルクリックで起動してください。インストールは不要です。
 
 ## 主な機能
 
