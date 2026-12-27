@@ -478,8 +478,9 @@ function holidayName(day) {
 
 const typeById = (id) => state.types.find((t) => t.id === id);
 function ngPartners(sid) {
+  const ids = new Set(state.staff.map((s) => s.id));
   return (state.ngPairs || [])
-    .filter((pair) => pair[0] === sid || pair[1] === sid)
+    .filter((pair) => (pair[0] === sid || pair[1] === sid) && ids.has(pair[0]) && ids.has(pair[1]))
     .map((pair) => pair[0] === sid ? pair[1] : pair[0]);
 }
 function requiredFor(t, day) {
@@ -790,12 +791,16 @@ function renderGrid() {
   }
 }
 
+function parseTimeRange(time) {
+  const m = String(time).match(/(\d{1,2})[:時](\d{2})?分?\s*[-〜~]\s*(\d{1,2})[:時](\d{2})?分?/);
+  if (!m) return null;
+  return [Number(m[1]) * 60 + Number(m[2] || 0), Number(m[3]) * 60 + Number(m[4] || 0)];
+}
 function typeHours(t) {
   if (!t || !t.work || !t.time) return 0;
-  const m = String(t.time).match(/(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})/);
+  const m = parseTimeRange(t.time);
   if (!m) return 0;
-  let start = Number(m[1]) * 60 + Number(m[2]);
-  let end = Number(m[3]) * 60 + Number(m[4]);
+  let start = m[0], end = m[1];
   if (end <= start) end += 24 * 60;
   return Math.max(0, (end - start - (t.breakMin || 0)) / 60);
 }
@@ -805,10 +810,10 @@ function paySettings() {
 }
 function typePayMinutes(t) {
   if (!t || !t.work || !t.time) return { paid: 0, night: 0 };
-  const m = String(t.time).match(/(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})/);
+  const m = parseTimeRange(t.time);
   if (!m) return { paid: 0, night: 0 };
-  let start = Number(m[1]) * 60 + Number(m[2]);
-  let end = Number(m[3]) * 60 + Number(m[4]);
+  let start = m[0];
+  let end = m[1];
   if (end <= start) end += 24 * 60;
   const span = end - start;
   const paid = Math.max(0, span - (t.breakMin || 0));
@@ -831,7 +836,8 @@ function staffStats() {
     let weekKey = "", weekNonOt = 0;
     for (let date = new Date(rangeStart); date <= new Date(view.getFullYear(), view.getMonth(), days); date.setDate(date.getDate() + 1)) {
       const inMonth = date.getMonth() === view.getMonth() && date.getFullYear() === view.getFullYear();
-      const wk = date.getFullYear() + "/" + date.getMonth() + "/" + (date.getDate() - date.getDay());
+      const sun = new Date(date); sun.setDate(date.getDate() - date.getDay());
+      const wk = sun.getFullYear() + "/" + sun.getMonth() + "/" + sun.getDate();
       if (wk !== weekKey) { weekKey = wk; weekNonOt = 0; }
       const t = typeById(cellAtDate(s.id, date));
       if (!t || !t.work) { if (inMonth && t) off++; continue; }
@@ -848,7 +854,7 @@ function staffStats() {
       otHours += dailyOt + weeklyOt;
     }
     let run = 0, maxRun = 0, runTouchesMonth = false;
-    for (let offset = -15; offset <= days + 15; offset++) {
+    for (let offset = -92; offset <= days + 92; offset++) {
       const date = new Date(view.getFullYear(), view.getMonth(), offset);
       const t = typeById(cellAtDate(s.id, date));
       if (t && t.work) {
@@ -936,7 +942,7 @@ function renderTypes() {
         const v = Array.isArray(t.requiredDow) && t.requiredDow[dow] != null ? t.requiredDow[dow]
           : dow === 6 && t.requiredSat != null ? t.requiredSat
           : dow === 0 && t.requiredSun != null ? t.requiredSun : "";
-        return `<td><input type="number" data-dow="${dow}" min="0" max="99" placeholder="同じ" style="width:44px" value="${v}"></td>`;
+        return `<td><input type="number" data-f="requiredDow" data-dow="${dow}" min="0" max="99" placeholder="同じ" style="width:44px" value="${v}"></td>`;
       }).join("") +
       `<td><input type="number" data-f="requiredHoliday" min="0" max="99" placeholder="同じ" style="width:44px" value="${t.requiredHoliday != null ? t.requiredHoliday : ""}"></td>` +
       `<td><input type="number" data-f="breakMin" min="0" max="480" step="15" value="${t.breakMin || 0}"></td>` +
@@ -1079,7 +1085,8 @@ function renderPanels() {
     input.addEventListener("change", () => {
       snapshot();
       if (!state.paySettings) state.paySettings = {};
-      state.paySettings[input.dataset.pay] = Math.max(0, Number(input.value) || 0);
+      const cap = input.dataset.pay === "deductRate" ? 90 : 200;
+      state.paySettings[input.dataset.pay] = Math.min(cap, Math.max(0, Number(input.value) || 0));
       changed();
     });
   });
@@ -1117,14 +1124,17 @@ function applyPattern(s) {
   return n;
 }
 function parseHopeText(text) {
-  const results = [];
-  for (const line of String(text).split(/\n/)) {
+  const results = [], bad = [];
+  const norm = String(text).replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+  for (const line of norm.split(/\n/)) {
+    if (!line.trim()) continue;
     const m = line.match(/^\s*([^:：(（]+?)(?:[(（]([^)）]+)[)）])?\s*[:：]\s*(.+)$/);
-    if (!m) continue;
+    if (!m) { bad.push(line.trim()); continue; }
     const days = (m[3].match(/\d{1,2}/g) || []).map(Number).filter((d) => d >= 1 && d <= daysInMonth());
     if (days.length) results.push({ name: m[1].trim(), typeName: (m[2] || "").trim(), days });
+    else bad.push(line.trim());
   }
-  return results;
+  return { rows: results, bad };
 }
 
 function renderNg() {
@@ -1173,6 +1183,9 @@ function autoFill() {
   if (!slots.length) { alert("必要人数はすでに満たしています。"); return; }
   snapshot();
 
+  const timed0 = workTypes.map((t) => typeHours(t)).filter((h) => h > 0);
+  const avg0 = timed0.length ? timed0.reduce((a, b) => a + b, 0) / timed0.length : 1;
+  const weightOf = (t) => typeHours(t) > 0 ? typeHours(t) : avg0;
   const staffIds = state.staff.map((st) => st.id);
   const baseCount = {}, baseHours = {}, existingWork = {}; // existingWork[sid] = Set(月内日付+前後)
   for (const st of state.staff) {
@@ -1182,12 +1195,11 @@ function autoFill() {
       const t = typeById(cellAtDate(st.id, date));
       if (t && t.work) {
         existingWork[st.id].add(offset);
-        if (offset >= 1 && offset <= days) { baseCount[st.id]++; baseHours[st.id] += typeHours(t); }
+        if (offset >= 1 && offset <= days) { baseCount[st.id]++; baseHours[st.id] += weightOf(t); }
       }
     }
   }
-  const anyHours = workTypes.some((t) => typeHours(t) > 0);
-  const slotWeight = (t) => anyHours ? typeHours(t) : 1;
+  const slotWeight = weightOf;
 
   // 割り当て状態
   const assigned = new Array(slots.length).fill(null); // staffId or null
@@ -1228,7 +1240,7 @@ function autoFill() {
     count[sid]--; hours[sid] -= slotWeight(slots[i].type);
   };
   const fairness = () => {
-    const vals = staffIds.map((sid) => anyHours ? hours[sid] : count[sid]);
+    const vals = staffIds.map((sid) => hours[sid]);
     const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
     return vals.reduce((a, v) => a + (v - avg) * (v - avg), 0);
   };
@@ -1257,7 +1269,7 @@ function autoFill() {
     if (best && filled + (order.length - pos) < best.filled) return false;
     const i = order[pos];
     const cands = staffIds.filter((sid) => canAssign(sid, slots[i]))
-      .sort((a, b) => (anyHours ? hours[a] - hours[b] : count[a] - count[b]) || runIf(a, slots[i].day) - runIf(b, slots[i].day));
+      .sort((a, b) => (hours[a] - hours[b]) || runIf(a, slots[i].day) - runIf(b, slots[i].day));
     for (const sid of cands) {
       doAssign(i, sid);
       const done = dfs(pos + 1, filled + 1);
@@ -1333,7 +1345,11 @@ function exportCsv() {
     }
     rows.push(row);
   }
-  const csv = rows.map((r) => r.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(",")).join("\r\n");
+  const csv = rows.map((r) => r.map((c) => {
+    let v = String(c);
+    if (/^[=+\-@\t\r]/.test(v)) v = "'" + v;
+    return '"' + v.replace(/"/g, '""') + '"';
+  }).join(",")).join("\r\n");
   download("シフト表_" + monthKey() + ".csv", new Blob(["\ufeff" + csv], { type: "text/csv" }));
 }
 function exportPng() {
@@ -1430,9 +1446,14 @@ function exportPng() {
 }
 
 // ---- 操作 ----
-$("prevMonth").addEventListener("click", () => { view.setMonth(view.getMonth() - 1); render(); });
-$("nextMonth").addEventListener("click", () => { view.setMonth(view.getMonth() + 1); render(); });
-$("thisMonth").addEventListener("click", () => { view = new Date(); view.setDate(1); render(); });
+function moveMonth(fn) {
+  fn();
+  hopeDays.clear(); selection.clear(); focusCell = null;
+  render();
+}
+$("prevMonth").addEventListener("click", () => moveMonth(() => view.setMonth(view.getMonth() - 1)));
+$("nextMonth").addEventListener("click", () => moveMonth(() => view.setMonth(view.getMonth() + 1)));
+$("thisMonth").addEventListener("click", () => moveMonth(() => { view = new Date(); view.setDate(1); }));
 $("titleInput").addEventListener("change", (e) => { snapshot(); state.title = e.target.value.trim(); changed(); });
 $("memo").addEventListener("change", (e) => { monthData().memo = e.target.value; $("printMemo").textContent = e.target.value; save(); });
 $("addStaff").addEventListener("click", addStaff);
@@ -1480,20 +1501,24 @@ $("hopeApply").addEventListener("click", () => {
   changed();
 });
 $("hopeImport").addEventListener("click", () => {
-  const rows = parseHopeText($("hopeText").value);
+  const { rows, bad } = parseHopeText($("hopeText").value);
   if (!rows.length) { $("hopeResult").textContent = "読み取れませんでした。形式を確認してください。"; return; }
   snapshot();
   let added = 0, applied = 0;
+  const skipped = bad.slice();
   const off = state.types.find((t) => !t.work);
   for (const row of rows) {
+    const type = row.typeName
+      ? state.types.find((t) => t.name === row.typeName)
+      : (off || state.types[0]);
+    if (!type) { skipped.push(row.name + "（区分「" + row.typeName + "」がありません）"); continue; }
     let staff = state.staff.find((x) => x.name === row.name);
     if (!staff) { staff = { id: uid(), name: row.name }; state.staff.push(staff); added++; }
-    const type = state.types.find((t) => t.name === row.typeName) || off || state.types[0];
-    if (!type) continue;
     for (const d of row.days) { setCell(staff.id, d, type.id); applied++; }
   }
   $("hopeText").value = "";
-  $("hopeResult").textContent = applied + "マス反映" + (added ? "、" + added + "人を新規登録" : "") + "しました。";
+  $("hopeResult").textContent = applied + "マス反映" + (added ? "、" + added + "人を新規登録" : "") + "しました。"
+    + (skipped.length ? " 読み取れなかった行: " + skipped.join(" / ") : "");
   changed();
 });
 $("bulkAdd").addEventListener("click", () => {
@@ -1577,9 +1602,9 @@ $("copyPrevBtn").addEventListener("click", () => {
 });
 document.addEventListener("keydown", (e) => {
   const tag = (e.target.tagName || "").toLowerCase();
+  if (tag === "input" || tag === "textarea" || tag === "select") return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); redo(); return; }
-  if (tag === "input" || tag === "textarea" || tag === "select") return;
   if (e.key === "Escape" && selection.size) { selection.clear(); renderGrid(); renderStamps(); return; }
   if ((e.key === "Delete" || e.key === "Backspace") && selection.size) {
     e.preventDefault();
@@ -1627,7 +1652,8 @@ document.addEventListener("keydown", (e) => {
   }
 });
 $("exportBtn").addEventListener("click", () => {
-  download("シフト表_バックアップ.json", new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }));
+  syncRoot();
+  download("シフト表_バックアップ.json", new Blob([JSON.stringify(root, null, 2)], { type: "application/json" }));
 });
 $("importBtn").addEventListener("click", () => $("importFile").click());
 $("importFile").addEventListener("change", async (e) => {
@@ -1635,11 +1661,8 @@ $("importFile").addEventListener("change", async (e) => {
   if (!file) return;
   try {
     const data = JSON.parse(await file.text());
-    if (!data.staff || !data.types) throw new Error();
-    snapshot();
-    state = data;
-    $("titleInput").value = state.title || "";
-    changed();
+    if (!validPayload(data)) throw new Error();
+    applyImported(data);
   } catch (err) { alert("読み込めませんでした。"); }
   e.target.value = "";
 });
@@ -1681,6 +1704,8 @@ $("deleteTableBtn").addEventListener("click", () => {
   const table = activeTable();
   if (!confirm("シフト表「" + table.name + "」を削除しますか？")) return;
   root.tables = root.tables.filter((t) => t.id !== table.id);
+  root.activeId = root.tables[0].id;
+  state = root.tables[0].data;
   switchTable(root.tables[0].id);
 });
 
@@ -1711,7 +1736,16 @@ async function refreshShare() {
     });
   } catch (e) {}
 }
+function validPayload(payload) {
+  if (!payload || typeof payload !== "object") return false;
+  if (Array.isArray(payload.tables)) {
+    return payload.tables.length > 0 && payload.tables.every((t) =>
+      t && t.data && Array.isArray(t.data.staff) && Array.isArray(t.data.types));
+  }
+  return Array.isArray(payload.staff) && Array.isArray(payload.types);
+}
 function applyImported(payload) {
+  if (!validPayload(payload)) { alert("読み込める形式ではありませんでした。"); return; }
   snapshot();
   root = wrapPayload(payload);
   state = activeTable().data;
@@ -1759,7 +1793,7 @@ $("importShiftFile").addEventListener("change", async (e) => {
     const password = prompt("このファイルにはパスワードがかかっています。パスワードを入力してください。");
     if (!password) return;
     r = await fetch("/api/import", {
-      method: "POST", body: file, headers: { "X-Password": password },
+      method: "POST", body: file, headers: { "X-Password": encodeURIComponent(password) },
     });
   }
   if (!r.ok) { alert("読み込めませんでした。パスワードが違うか、形式が違います。"); return; }

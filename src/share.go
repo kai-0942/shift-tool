@@ -110,7 +110,7 @@ func (s *shareState) status() (bool, []string, string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.ln == nil {
-		return false, nil, s.sharedName
+		return false, nil, ""
 	}
 	return true, s.urlsLocked(), s.sharedName
 }

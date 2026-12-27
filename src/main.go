@@ -28,7 +28,7 @@ import (
 //go:embed index.html
 var indexHTML []byte
 
-const appVersion = "0.9.3"
+const appVersion = "0.9.4"
 const addr = "127.0.0.1:17321"
 const appURL = "http://" + addr + "/"
 
@@ -224,7 +224,12 @@ func loadData(dir string) []byte {
 }
 
 func saveData(dir string, payload []byte) error {
-	return saveNamed(dir, "shift-data.shift", payload, true)
+	if err := saveNamed(dir, "shift-data.shift", payload, true); err != nil {
+		return err
+	}
+	// 旧形式の平文が残ると暗号化・パスワードの意味がなくなるため消す
+	_ = os.Remove(filepath.Join(dir, "shift-data.json"))
+	return nil
 }
 
 func saveNamed(dir, name string, payload []byte, keepBackup bool) error {
@@ -466,6 +471,9 @@ func main() {
 		if err != nil {
 			// パスワード付きファイルはヘッダーのパスワードで開く
 			if pwHeader := r.Header.Get("X-Password"); pwHeader != "" {
+				if decoded, derr := url.PathUnescape(pwHeader); derr == nil {
+					pwHeader = decoded
+				}
 				payload, err = decodeV3(body, pwHeader)
 			}
 		}
@@ -591,6 +599,20 @@ func main() {
 		}()
 	})
 
+	// 他サイトからの操作（CSRF / DNS rebinding）を防ぐ。
+	// 自分の画面（127.0.0.1 / localhost）以外からの要求は受け付けない。
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host != addr && r.Host != "localhost:17321" {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		if origin := r.Header.Get("Origin"); origin != "" &&
+			origin != "http://"+addr && origin != "http://localhost:17321" {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
 	go openBrowser()
-	_ = http.Serve(ln, mux)
+	_ = http.Serve(ln, handler)
 }

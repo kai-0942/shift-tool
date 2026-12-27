@@ -173,19 +173,28 @@ func unlock(dir, password string) error {
 	}
 	pw.mu.Unlock()
 
-	var raw []byte
+	var candidates [][]byte
 	for _, name := range []string{"shift-data.shift", "shift-data.shift.bak"} {
 		data, err := os.ReadFile(filepath.Join(dir, name))
 		if err == nil && len(data) >= headerSizeV3 &&
 			binary.LittleEndian.Uint32(data[8:12]) == 3 {
-			raw = data
+			candidates = append(candidates, data)
+		}
+	}
+	if len(candidates) == 0 {
+		return errors.New("no locked data")
+	}
+	// 本体が壊れていてもバックアップ側の包んだ鍵で開けるように、両方試す
+	var raw []byte
+	var master []byte
+	var err error
+	for _, cand := range candidates {
+		master, err = unwrapMaster(cand, password)
+		if err == nil {
+			raw = cand
 			break
 		}
 	}
-	if raw == nil {
-		return errors.New("no locked data")
-	}
-	master, err := unwrapMaster(raw, password)
 	if err != nil {
 		pw.mu.Lock()
 		pw.attempts++
